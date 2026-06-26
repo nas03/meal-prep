@@ -6,7 +6,7 @@
 
 **Architecture:** Three independent packages — `server/` (Express REST API + SQLite via Prisma), `client/` (React + Vite + Tailwind), and `mcp-server/` (stdio MCP bridge that calls the REST API). Claude Desktop connects to the MCP server, calls `get_pantry_items` and `push_meal_plan`, and the React frontend polls for new plans automatically.
 
-**Tech Stack:** Node 20+, TypeScript 5, Express 4, Prisma 5, SQLite, Vite 5, React 18, React Router 6, Tailwind CSS 3, @modelcontextprotocol/sdk, vitest, supertest
+**Tech Stack:** Bun, TypeScript 5, Express 4, Prisma 5, SQLite, Vite 5, React 18, React Router 6, Tailwind CSS 3, @modelcontextprotocol/sdk, vitest, supertest
 
 ---
 
@@ -81,9 +81,9 @@ meal-prep/
   "version": "1.0.0",
   "private": true,
   "scripts": {
-    "dev": "tsx watch src/index.ts",
-    "build": "tsc",
-    "start": "node dist/index.js",
+    "dev": "bun --watch src/index.ts",
+    "build": "bun build src/index.ts --outdir dist --target bun",
+    "start": "bun src/index.ts",
     "test": "vitest run",
     "db:push": "prisma db push",
     "db:migrate": "prisma migrate dev",
@@ -101,7 +101,6 @@ meal-prep/
     "@types/supertest": "^6.0.2",
     "prisma": "^5.22.0",
     "supertest": "^7.0.0",
-    "tsx": "^4.19.0",
     "typescript": "^5.6.0",
     "vitest": "^2.1.0"
   }
@@ -183,7 +182,7 @@ app.listen(PORT, () => console.log(`Server running on http://localhost:${PORT}`)
 - [ ] **Step 7: Install dependencies**
 
 ```bash
-cd server && npm install
+bun install --cwd server
 ```
 
 Expected: packages install without errors.
@@ -412,7 +411,7 @@ describe('DELETE /api/pantry/:id', () => {
 - [ ] **Step 2: Run tests — expect all to fail**
 
 ```bash
-cd server && npm test -- src/routes/pantry.test.ts
+cd server && bunx vitest run src/routes/pantry.test.ts
 ```
 
 Expected: FAIL — `Cannot find module '../routes/pantry'`
@@ -480,7 +479,7 @@ export default router;
 - [ ] **Step 4: Run tests — expect all to pass**
 
 ```bash
-cd server && npm test -- src/routes/pantry.test.ts
+cd server && bunx vitest run src/routes/pantry.test.ts
 ```
 
 Expected: PASS (4 tests)
@@ -627,7 +626,7 @@ describe('GET /api/meal-plans/:id', () => {
 - [ ] **Step 2: Run tests — expect to fail**
 
 ```bash
-cd server && npm test -- src/routes/mealPlan.test.ts
+cd server && bunx vitest run src/routes/mealPlan.test.ts
 ```
 
 Expected: FAIL — `Cannot find module '../routes/mealPlan'`
@@ -791,7 +790,7 @@ export default router;
 - [ ] **Step 4: Run tests — expect all to pass**
 
 ```bash
-cd server && npm test -- src/routes/mealPlan.test.ts
+cd server && bunx vitest run src/routes/mealPlan.test.ts
 ```
 
 Expected: PASS (4 tests)
@@ -874,7 +873,7 @@ describe('GET /api/recipes/:id', () => {
 - [ ] **Step 2: Run tests — expect to fail**
 
 ```bash
-cd server && npm test -- src/routes/recipes.test.ts
+cd server && bunx vitest run src/routes/recipes.test.ts
 ```
 
 Expected: FAIL
@@ -914,7 +913,7 @@ export default router;
 - [ ] **Step 4: Run all server tests**
 
 ```bash
-cd server && npm test
+cd server && bunx vitest run
 ```
 
 Expected: PASS (all tests across all route files)
@@ -922,7 +921,7 @@ Expected: PASS (all tests across all route files)
 - [ ] **Step 5: Smoke test the running server**
 
 ```bash
-cd server && npm run dev &
+bun --watch server/src/index.ts &
 sleep 3
 curl -s http://localhost:3001/api/pantry | jq .
 curl -s http://localhost:3001/api/meal-plans | jq .
@@ -994,7 +993,7 @@ git commit -m "feat: add recipes routes"
 - [ ] **Step 3: Install dependencies**
 
 ```bash
-cd mcp-server && npm install
+bun install --cwd mcp-server
 ```
 
 Expected: packages install, `@modelcontextprotocol/sdk` present.
@@ -1192,7 +1191,7 @@ main().catch(console.error);
 - [ ] **Step 2: Build the MCP server**
 
 ```bash
-cd mcp-server && npm run build
+cd mcp-server && bun run build
 ```
 
 Expected: `mcp-server/dist/index.js` generated, no TypeScript errors.
@@ -1404,7 +1403,7 @@ createRoot(document.getElementById('root')!).render(
 - [ ] **Step 10: Install dependencies**
 
 ```bash
-cd client && npm install
+bun install --cwd client
 ```
 
 - [ ] **Step 11: Commit**
@@ -1681,7 +1680,7 @@ export function Recipes() {
 - [ ] **Step 5: Verify the app compiles and sidebar renders**
 
 ```bash
-cd client && npm run dev
+cd client && bun run dev
 ```
 
 Open http://localhost:3000 — expect to see the icon sidebar on the left and placeholder text. Navigate between routes by clicking the sidebar icons.
@@ -2645,7 +2644,7 @@ Open http://localhost:3000/recipes. Expect:
 - [ ] **Step 5: Run the full client build (type check)**
 
 ```bash
-cd client && npm run build
+cd client && bun run build
 ```
 
 Expected: no TypeScript errors, build succeeds.
@@ -2673,13 +2672,13 @@ In three separate terminals:
 cd server && npm run dev
 
 # Terminal 2
-cd client && npm run dev
+cd client && bun run dev
 ```
 
 - [ ] **Step 2: Build the MCP server**
 
 ```bash
-cd mcp-server && npm run build
+cd mcp-server && bun run build
 ```
 
 - [ ] **Step 3: Test the MCP push end-to-end**
@@ -2770,32 +2769,31 @@ Local meal prep planner. Claude Desktop generates weekly plans and pushes them i
 ### 1. Install dependencies
 
 ```bash
-cd server && npm install
-cd ../client && npm install
-cd ../mcp-server && npm install
+bun install --cwd server
+bun install --cwd client
+bun install --cwd mcp-server
 ```
 
 ### 2. Set up the database
 
 ```bash
-cd server
-npm run db:migrate
+cd server && bunx prisma migrate dev
 ```
 
 ### 3. Build the MCP server
 
 ```bash
-cd mcp-server && npm run build
+cd mcp-server && bun run build
 ```
 
 ### 4. Start the app
 
 ```bash
 # Terminal 1 — backend
-cd server && npm run dev
+cd server && bun run dev
 
 # Terminal 2 — frontend
-cd client && npm run dev
+cd client && bun run dev
 ```
 
 Open http://localhost:3000
@@ -2808,8 +2806,8 @@ Add to your Claude Desktop `claude_desktop_config.json`:
 {
   "mcpServers": {
     "meal-prep": {
-      "command": "node",
-      "args": ["/absolute/path/to/meal-prep/mcp-server/dist/index.js"]
+      "command": "bun",
+      "args": ["/absolute/path/to/meal-prep/mcp-server/src/index.ts"]
     }
   }
 }
