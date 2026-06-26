@@ -1,4 +1,4 @@
-import { describe, it, expect, vi, beforeEach } from 'vitest';
+import { describe, it, expect, vi } from 'vitest';
 import request from 'supertest';
 import { createApp } from '../app';
 
@@ -50,6 +50,11 @@ describe('POST /api/pantry', () => {
 
   it('returns 400 when name is missing', async () => {
     const res = await request(app).post('/api/pantry').send({ category: 'Staples' });
+    expect(res.status).toBe(400);
+  });
+
+  it('returns 400 when category is missing', async () => {
+    const res = await request(app).post('/api/pantry').send({ name: 'Rice' });
     expect(res.status).toBe(400);
   });
 });

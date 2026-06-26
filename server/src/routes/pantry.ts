@@ -30,7 +30,7 @@ router.post('/', async (req: Request, res: Response) => {
 });
 
 router.put('/:id', async (req: Request, res: Response) => {
-  const id = parseInt(req.params.id);
+  const id = parseInt(req.params.id, 10);
   const { name, category, quantity, unit, alwaysStocked, expiryDate } = req.body;
   const item = await prisma.pantryItem.update({
     where: { id },
@@ -47,7 +47,7 @@ router.put('/:id', async (req: Request, res: Response) => {
 });
 
 router.delete('/:id', async (req: Request, res: Response) => {
-  const id = parseInt(req.params.id);
+  const id = parseInt(req.params.id, 10);
   await prisma.pantryItem.delete({ where: { id } });
   res.status(204).send();
 });
