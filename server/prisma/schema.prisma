@@ -1,0 +1,81 @@
+generator client {
+  provider = "prisma-client-js"
+}
+
+datasource db {
+  provider = "sqlite"
+  url      = env("DATABASE_URL")
+}
+
+model MealPlan {
+  id          Int           @id @default(autoincrement())
+  budget      Float
+  weeks       Int
+  stores      String
+  createdAt   DateTime      @default(now())
+  days        Day[]
+  groceries   GroceryItem[]
+}
+
+model Day {
+  id        Int      @id @default(autoincrement())
+  planId    Int
+  dayNumber Int
+  lunchId   Int?     @unique
+  dinnerId  Int?     @unique
+  plan      MealPlan @relation(fields: [planId], references: [id], onDelete: Cascade)
+  lunch     Meal?    @relation("DayLunch", fields: [lunchId], references: [id])
+  dinner    Meal?    @relation("DayDinner", fields: [dinnerId], references: [id])
+}
+
+model Meal {
+  id        Int     @id @default(autoincrement())
+  name      String
+  recipeId  Int?
+  recipe    Recipe? @relation(fields: [recipeId], references: [id])
+  lunchDay  Day?    @relation("DayLunch")
+  dinnerDay Day?    @relation("DayDinner")
+}
+
+model Recipe {
+  id           Int                @id @default(autoincrement())
+  name         String             @unique
+  prepTime     Int
+  instructions String
+  protein      Float
+  fiber        Float
+  carbs        Float
+  calories     Float
+  tags         String
+  ingredients  RecipeIngredient[]
+  meals        Meal[]
+}
+
+model RecipeIngredient {
+  id       Int    @id @default(autoincrement())
+  recipeId Int
+  name     String
+  quantity Float
+  unit     String
+  recipe   Recipe @relation(fields: [recipeId], references: [id], onDelete: Cascade)
+}
+
+model GroceryItem {
+  id             Int      @id @default(autoincrement())
+  planId         Int
+  name           String
+  store          String
+  estimatedPrice Float
+  plan           MealPlan @relation(fields: [planId], references: [id], onDelete: Cascade)
+}
+
+model PantryItem {
+  id            Int       @id @default(autoincrement())
+  name          String
+  category      String
+  quantity      Float?
+  unit          String?
+  alwaysStocked Boolean   @default(false)
+  expiryDate    DateTime?
+  updatedAt     DateTime  @updatedAt
+}
