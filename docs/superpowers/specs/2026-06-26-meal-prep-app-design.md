@@ -166,8 +166,8 @@ Navigation to detail is also triggered when clicking a meal link in Screen 1.
 {
   "mcpServers": {
     "meal-prep": {
-      "command": "bun",
-      "args": ["/absolute/path/to/mcp-server/src/index.ts"]
+      "command": "node",
+      "args": ["/absolute/path/to/mcp-server/dist/index.js"]
     }
   }
 }
