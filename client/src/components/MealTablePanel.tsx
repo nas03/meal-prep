@@ -1,6 +1,7 @@
-import { useState } from 'react';
+import { useEffect, useState } from 'react';
 import { useNavigate } from 'react-router-dom';
 import { MealPlan } from '../api/client';
+import { useTimezone } from '../contexts/TimezoneContext';
 
 interface Props {
   plan: MealPlan;
@@ -24,9 +25,42 @@ function ChevronRight() {
   );
 }
 
+function getTodayDayNumber(startDate: string | null, timezone: string): number | null {
+  if (!startDate) return null;
+
+  const locale = 'en-CA'; // gives YYYY-MM-DD
+  const fmt = (d: Date) =>
+    new Intl.DateTimeFormat(locale, { timeZone: timezone, year: 'numeric', month: '2-digit', day: '2-digit' }).format(d);
+
+  const todayStr = fmt(new Date());
+  const startStr = fmt(new Date(startDate));
+
+  const todayMs = new Date(todayStr).getTime();
+  const startMs = new Date(startStr).getTime();
+
+  if (todayMs < startMs) return null;
+
+  return Math.floor((todayMs - startMs) / (1000 * 60 * 60 * 24)) + 1;
+}
+
 export function MealTablePanel({ plan }: Props) {
-  const [week, setWeek] = useState(1);
+  const { timezone } = useTimezone();
   const navigate = useNavigate();
+
+  const todayDayNumber = getTodayDayNumber(plan.startDate, timezone);
+  const todayWeek =
+    todayDayNumber && todayDayNumber >= 1 && todayDayNumber <= plan.weeks * 7
+      ? Math.ceil(todayDayNumber / 7)
+      : null;
+
+  const [week, setWeek] = useState(() => todayWeek ?? 1);
+
+  // Re-sync when plan or timezone changes
+  useEffect(() => {
+    const tw = getTodayDayNumber(plan.startDate, timezone);
+    const wk = tw && tw >= 1 && tw <= plan.weeks * 7 ? Math.ceil(tw / 7) : null;
+    setWeek(wk ?? 1);
+  }, [plan.id, plan.startDate, timezone]);
 
   const daysInWeek = plan.days.filter(
     (d) => d.dayNumber > (week - 1) * 7 && d.dayNumber <= week * 7
@@ -38,23 +72,28 @@ export function MealTablePanel({ plan }: Props) {
 
   return (
     <div className="flex flex-col h-full">
-      {/* Panel header */}
-      <div className="flex items-center justify-between px-5 py-3 border-b border-apple-border bg-white sticky top-0">
+      {/* Panel header — glass */}
+      <div className="flex items-center justify-between px-5 py-3 border-b border-white/40 bg-white/60 backdrop-blur-xl backdrop-saturate-[1.75] sticky top-0">
         <h2 className="text-[15px] font-semibold text-apple-text-primary tracking-tight">
           Week {week} of {plan.weeks}
+          {plan.startDate && (
+            <span className="ml-2 text-[12px] font-normal text-apple-text-secondary">
+              · starts {new Date(plan.startDate).toLocaleDateString('en-AU', { day: 'numeric', month: 'short' })}
+            </span>
+          )}
         </h2>
         <div className="flex items-center gap-1">
           <button
             onClick={() => setWeek((w) => Math.max(1, w - 1))}
             disabled={week === 1}
-            className="w-7 h-7 flex items-center justify-center rounded-lg text-apple-text-secondary hover:bg-apple-bg disabled:opacity-30 transition-colors"
+            className="w-7 h-7 flex items-center justify-center rounded-lg text-apple-text-secondary hover:bg-white/60 hover:shadow-glass-btn disabled:opacity-30 transition-all"
           >
             <ChevronLeft />
           </button>
           <button
             onClick={() => setWeek((w) => Math.min(plan.weeks, w + 1))}
             disabled={week === plan.weeks}
-            className="w-7 h-7 flex items-center justify-center rounded-lg text-apple-text-secondary hover:bg-apple-bg disabled:opacity-30 transition-colors"
+            className="w-7 h-7 flex items-center justify-center rounded-lg text-apple-text-secondary hover:bg-white/60 hover:shadow-glass-btn disabled:opacity-30 transition-all"
           >
             <ChevronRight />
           </button>
@@ -64,21 +103,37 @@ export function MealTablePanel({ plan }: Props) {
       {/* Scrollable table */}
       <div className="flex-1 overflow-y-auto">
         {/* Table header */}
-        <div className="grid grid-cols-[100px_1fr_1fr] border-b border-apple-border bg-apple-bg sticky top-0">
+        <div className="grid grid-cols-[104px_1fr_1fr_72px] border-b border-white/30 bg-white/40 backdrop-blur-sm sticky top-0">
           <div className="px-4 py-2 text-[11px] font-semibold uppercase tracking-wider text-apple-text-secondary">Day</div>
           <div className="px-4 py-2 text-[11px] font-semibold uppercase tracking-wider text-apple-text-secondary">Lunch</div>
           <div className="px-4 py-2 text-[11px] font-semibold uppercase tracking-wider text-apple-text-secondary">Dinner</div>
+          <div className="px-4 py-2 text-[11px] font-semibold uppercase tracking-wider text-apple-text-secondary text-right pr-5">kcal</div>
         </div>
 
         {daysInWeek.map((day) => {
           const dayName = DAY_NAMES[(day.dayNumber - 1) % 7];
+          const isToday = day.dayNumber === todayDayNumber;
+          const totalCal = Math.round(
+            (day.lunch?.recipe?.calories ?? 0) + (day.dinner?.recipe?.calories ?? 0)
+          );
           return (
             <div
               key={day.id}
-              className="grid grid-cols-[100px_1fr_1fr] border-b border-apple-border last:border-b-0 hover:bg-apple-bg transition-colors"
+              className={`grid grid-cols-[104px_1fr_1fr_72px] border-b border-white/30 last:border-b-0 transition-colors ${
+                isToday
+                  ? 'bg-apple-blue/8 border-l-2 border-l-apple-blue'
+                  : 'hover:bg-white/40'
+              }`}
             >
-              <div className="px-4 py-3 text-[13px] font-medium text-apple-text-secondary self-center">
-                {dayName}
+              <div className="px-4 py-3 self-center min-w-0">
+                <span className={`block text-[13px] font-medium truncate ${isToday ? 'text-apple-blue' : 'text-apple-text-secondary'}`}>
+                  {dayName}
+                </span>
+                {isToday && (
+                  <span className="mt-1 inline-block text-[10px] font-semibold text-apple-blue bg-apple-blue/10 px-1.5 py-0.5 rounded-pill">
+                    Today
+                  </span>
+                )}
               </div>
               <div className="px-4 py-3">
                 {day.lunch ? (
@@ -102,6 +157,15 @@ export function MealTablePanel({ plan }: Props) {
                   </button>
                 ) : (
                   <span className="text-[13px] text-apple-text-secondary">—</span>
+                )}
+              </div>
+              <div className="px-4 py-3 self-center text-right pr-5">
+                {totalCal > 0 ? (
+                  <span className={`text-[12px] font-medium tabular-nums ${isToday ? 'text-apple-blue' : 'text-apple-text-secondary'}`}>
+                    {totalCal.toLocaleString()}
+                  </span>
+                ) : (
+                  <span className="text-[12px] text-apple-text-secondary/40">—</span>
                 )}
               </div>
             </div>

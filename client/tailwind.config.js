@@ -18,12 +18,19 @@ export default {
         sans: ['-apple-system', 'BlinkMacSystemFont', '"SF Pro Display"', 'sans-serif'],
       },
       borderRadius: {
-        card: '12px',
+        card: '14px',
         btn: '8px',
         pill: '20px',
       },
       boxShadow: {
         card: '0 2px 20px rgba(0,0,0,0.08)',
+        glass: '0 8px 32px rgba(0,0,0,0.08), inset 0 1px 0 rgba(255,255,255,0.7)',
+        'glass-md': '0 4px 16px rgba(0,0,0,0.06), inset 0 1px 0 rgba(255,255,255,0.6)',
+        'glass-lg': '0 24px 64px rgba(0,0,0,0.14), inset 0 1px 0 rgba(255,255,255,0.8)',
+        'glass-btn': '0 2px 8px rgba(0,0,0,0.08), inset 0 1px 0 rgba(255,255,255,0.5)',
+      },
+      backdropSaturate: {
+        175: '1.75',
       },
     },
   },

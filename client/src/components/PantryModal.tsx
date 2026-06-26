@@ -14,6 +14,7 @@ export function PantryModal({ item, onSave, onClose }: Props) {
   const [category, setCategory] = useState(item?.category ?? 'Staples');
   const [quantity, setQuantity] = useState(item?.quantity?.toString() ?? '');
   const [unit, setUnit] = useState(item?.unit ?? '');
+  const [leftover, setLeftover] = useState(item?.leftover ?? '');
   const [alwaysStocked, setAlwaysStocked] = useState(item?.alwaysStocked ?? false);
   const [expiryDate, setExpiryDate] = useState(
     item?.expiryDate ? item.expiryDate.split('T')[0] : ''
@@ -34,6 +35,7 @@ export function PantryModal({ item, onSave, onClose }: Props) {
       category,
       quantity: quantity ? parseFloat(quantity) : null,
       unit: unit || null,
+      leftover: leftover || null,
       alwaysStocked,
       expiryDate: expiryDate || null,
     });
@@ -104,6 +106,17 @@ export function PantryModal({ item, onSave, onClose }: Props) {
                 placeholder="e.g. kg"
               />
             </div>
+          </div>
+          <div>
+            <label className="block text-[12px] font-medium text-apple-text-secondary uppercase tracking-wider mb-1">
+              Leftover
+            </label>
+            <input
+              value={leftover}
+              onChange={(e) => setLeftover(e.target.value)}
+              className="w-full border border-apple-border rounded-btn px-3 py-2 text-[14px] focus:outline-none focus:ring-2 focus:ring-apple-blue"
+              placeholder="e.g. 0.5kg, half a can"
+            />
           </div>
           <div>
             <label className="block text-[12px] font-medium text-apple-text-secondary uppercase tracking-wider mb-1">

@@ -48,13 +48,13 @@ Add to your Claude Desktop `claude_desktop_config.json`:
   "mcpServers": {
     "meal-prep": {
       "command": "node",
-      "args": ["/absolute/path/to/meal-prep/mcp-server/dist/index.js"]
+      "args": ["/Users/anhson/Projects/meal-prep/mcp-server/dist/index.js"]
     }
   }
 }
 ```
 
-Replace `/absolute/path/to/meal-prep` with the actual path on your machine (e.g. `/Users/yourname/Projects/meal-prep`).
+Replace `/absolute/path/to/meal-prep` with the actual path on your machine (e.g. `/Users/anhson/Projects/meal-prep`).
 
 Restart Claude Desktop after editing. You can then ask Claude to:
 

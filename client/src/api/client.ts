@@ -6,6 +6,7 @@ export interface PantryItem {
   category: string;
   quantity: number | null;
   unit: string | null;
+  leftover: string | null;
   alwaysStocked: boolean;
   expiryDate: string | null;
   updatedAt: string;
@@ -15,7 +16,9 @@ export interface GroceryItem {
   id: number;
   name: string;
   store: string;
+  quantity: string | null;
   estimatedPrice: number;
+  pantryItemId: number | null;
 }
 
 export interface Meal {
@@ -37,6 +40,8 @@ export interface MealPlan {
   budget: number;
   weeks: number;
   stores: string;
+  startDate: string | null;
+  isHistory: boolean;
   createdAt: string;
   days: Day[];
   groceries: GroceryItem[];
@@ -47,6 +52,8 @@ export interface MealPlanSummary {
   budget: number;
   weeks: number;
   stores: string;
+  startDate: string | null;
+  isHistory: boolean;
   createdAt: string;
 }
 
@@ -96,6 +103,16 @@ async function put<T>(path: string, body: unknown): Promise<T> {
   return res.json();
 }
 
+async function patch<T>(path: string, body: unknown): Promise<T> {
+  const res = await fetch(`${BASE}${path}`, {
+    method: 'PATCH',
+    headers: { 'Content-Type': 'application/json' },
+    body: JSON.stringify(body),
+  });
+  if (!res.ok) throw new Error(`PATCH ${path} failed: ${res.status}`);
+  return res.json();
+}
+
 async function del(path: string): Promise<void> {
   const res = await fetch(`${BASE}${path}`, { method: 'DELETE' });
   if (!res.ok) throw new Error(`DELETE ${path} failed: ${res.status}`);
@@ -104,7 +121,19 @@ async function del(path: string): Promise<void> {
 export const api = {
   mealPlans: {
     list: () => get<MealPlanSummary[]>('/meal-plans'),
+    listHistory: () => get<MealPlanSummary[]>('/meal-plans?history=true'),
     get: (id: number) => get<MealPlan>(`/meal-plans/${id}`),
+    update: (id: number, data: Partial<{ budget: number; weeks: number; stores: string; startDate: string | null }>) =>
+      patch<MealPlanSummary>(`/meal-plans/${id}`, data),
+    archive: (id: number) => post<MealPlanSummary>(`/meal-plans/${id}/archive`, {}),
+    restore: (id: number) => post<MealPlanSummary>(`/meal-plans/${id}/restore`, {}),
+    delete: (id: number) => del(`/meal-plans/${id}`),
+    addGrocery: (planId: number, data: { name: string; store: string; quantity?: string; estimatedPrice: number }) =>
+      post<GroceryItem>(`/meal-plans/${planId}/groceries`, data),
+    updateGrocery: (planId: number, itemId: number, data: Partial<{ name: string; store: string; quantity: string | null; estimatedPrice: number; pantryItemId: number | null }>) =>
+      put<GroceryItem>(`/meal-plans/${planId}/groceries/${itemId}`, data),
+    deleteGrocery: (planId: number, itemId: number) =>
+      del(`/meal-plans/${planId}/groceries/${itemId}`),
   },
   pantry: {
     list: () => get<PantryItem[]>('/pantry'),
@@ -115,5 +144,10 @@ export const api = {
   recipes: {
     list: () => get<Recipe[]>('/recipes'),
     get: (id: number) => get<Recipe>(`/recipes/${id}`),
+    create: (data: Omit<Recipe, 'id' | 'ingredients' | 'tags'> & { tags: string[]; ingredients: Omit<RecipeIngredient, 'id'>[] }) =>
+      post<Recipe>('/recipes', data),
+    update: (id: number, data: Partial<Omit<Recipe, 'id' | 'ingredients' | 'tags'>> & { tags?: string[]; ingredients?: Omit<RecipeIngredient, 'id'>[] }) =>
+      put<Recipe>(`/recipes/${id}`, data),
+    delete: (id: number) => del(`/recipes/${id}`),
   },
 };

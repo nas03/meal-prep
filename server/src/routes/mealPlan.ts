@@ -6,6 +6,7 @@ const router = Router();
 interface GroceryInput {
   item: string;
   store: string;
+  quantity?: string;
   estimatedPrice: number;
 }
 
@@ -27,15 +28,17 @@ interface RecipeInput {
   tags: string[];
 }
 
+const PLAN_SELECT = { id: true, budget: true, weeks: true, stores: true, startDate: true, isHistory: true, createdAt: true } as const;
+
+// POST /meal-plan — create a new plan (used by MCP push_meal_plan / generate_meal_plan)
 router.post('/meal-plan', async (req: Request, res: Response) => {
-  const { budget, weeks, stores, plan } = req.body;
+  const { budget, weeks, stores, startDate, plan } = req.body;
   if (!plan || !plan.groceryList || !plan.days || !plan.recipes) {
     res.status(400).json({ error: 'plan.groceryList, plan.days, and plan.recipes are required' });
     return;
   }
 
   const result = await prisma.$transaction(async (tx) => {
-    // Upsert all recipes and build name→id map
     const recipeMap = new Map<string, number>();
     for (const r of plan.recipes as RecipeInput[]) {
       const recipe = await tx.recipe.upsert({
@@ -58,74 +61,145 @@ router.post('/meal-plan', async (req: Request, res: Response) => {
           carbs: r.carbs,
           calories: r.calories,
           tags: r.tags.join(','),
-          ingredients: {
-            create: r.ingredients.map((ing) => ({
-              name: ing.name,
-              quantity: ing.quantity,
-              unit: ing.unit,
-            })),
-          },
+          ingredients: { create: r.ingredients.map((ing) => ({ name: ing.name, quantity: ing.quantity, unit: ing.unit })) },
         },
       });
       recipeMap.set(r.name, recipe.id);
     }
 
-    // Create MealPlan with grocery items
     const mealPlan = await tx.mealPlan.create({
       data: {
         budget,
         weeks,
         stores: (stores as string[]).join(','),
+        ...(startDate && { startDate: new Date(startDate) }),
         groceries: {
           create: (plan.groceryList as GroceryInput[]).map((g) => ({
             name: g.item,
             store: g.store,
+            quantity: g.quantity ?? null,
             estimatedPrice: g.estimatedPrice,
           })),
         },
       },
     });
 
-    // Create days with meals
     for (const d of plan.days as DayInput[]) {
       const lunchRecipeId = recipeMap.get(d.lunch.recipeName) ?? null;
       const dinnerRecipeId = recipeMap.get(d.dinner.recipeName) ?? null;
-
-      const lunch = await tx.meal.create({
-        data: { name: d.lunch.recipeName, recipeId: lunchRecipeId },
-      });
-      const dinner = await tx.meal.create({
-        data: { name: d.dinner.recipeName, recipeId: dinnerRecipeId },
-      });
-
-      await tx.day.create({
-        data: {
-          planId: mealPlan.id,
-          dayNumber: d.day,
-          lunchId: lunch.id,
-          dinnerId: dinner.id,
-        },
-      });
+      const lunch = await tx.meal.create({ data: { name: d.lunch.recipeName, recipeId: lunchRecipeId } });
+      const dinner = await tx.meal.create({ data: { name: d.dinner.recipeName, recipeId: dinnerRecipeId } });
+      await tx.day.create({ data: { planId: mealPlan.id, dayNumber: d.day, lunchId: lunch.id, dinnerId: dinner.id } });
     }
 
-    return {
-      planId: mealPlan.id,
-      recipesCreated: plan.recipes.length,
-      daysCreated: plan.days.length,
-    };
+    return { planId: mealPlan.id, recipesCreated: plan.recipes.length, daysCreated: plan.days.length };
   });
 
   res.status(201).json(result);
 });
 
-router.get('/meal-plans', async (_req: Request, res: Response) => {
+// PATCH /meal-plans/:id — update budget/weeks/stores/startDate
+router.patch('/meal-plans/:id', async (req: Request, res: Response) => {
+  const id = parseInt(req.params.id, 10);
+  const { budget, weeks, stores, startDate } = req.body;
+  if (budget === undefined && weeks === undefined && stores === undefined && startDate === undefined) {
+    res.status(400).json({ error: 'At least one field is required' });
+    return;
+  }
+  const plan = await prisma.mealPlan.update({
+    where: { id },
+    data: {
+      ...(budget !== undefined && { budget }),
+      ...(weeks !== undefined && { weeks }),
+      ...(stores !== undefined && { stores: Array.isArray(stores) ? stores.join(',') : stores }),
+      ...(startDate !== undefined && { startDate: startDate ? new Date(startDate) : null }),
+    },
+    select: PLAN_SELECT,
+  });
+  res.json(plan);
+});
+
+// POST /meal-plans/:id/archive — move a plan to history
+router.post('/meal-plans/:id/archive', async (req: Request, res: Response) => {
+  const id = parseInt(req.params.id, 10);
+  const plan = await prisma.mealPlan.update({
+    where: { id },
+    data: { isHistory: true },
+    select: PLAN_SELECT,
+  });
+  res.json(plan);
+});
+
+// POST /meal-plans/:id/restore — pull a plan out of history
+router.post('/meal-plans/:id/restore', async (req: Request, res: Response) => {
+  const id = parseInt(req.params.id, 10);
+  const plan = await prisma.mealPlan.update({
+    where: { id },
+    data: { isHistory: false },
+    select: PLAN_SELECT,
+  });
+  res.json(plan);
+});
+
+// POST /meal-plans/:id/groceries
+router.post('/meal-plans/:id/groceries', async (req: Request, res: Response) => {
+  const planId = parseInt(req.params.id, 10);
+  const { name, store, quantity, estimatedPrice } = req.body;
+  if (!name || !store || estimatedPrice === undefined) {
+    res.status(400).json({ error: 'name, store, and estimatedPrice are required' });
+    return;
+  }
+  const item = await prisma.groceryItem.create({ data: { planId, name, store, quantity: quantity ?? null, estimatedPrice } });
+  res.status(201).json(item);
+});
+
+// PUT /meal-plans/:id/groceries/:itemId
+router.put('/meal-plans/:id/groceries/:itemId', async (req: Request, res: Response) => {
+  const itemId = parseInt(req.params.itemId, 10);
+  const { name, store, quantity, estimatedPrice, pantryItemId } = req.body;
+  const item = await prisma.groceryItem.update({
+    where: { id: itemId },
+    data: {
+      ...(name !== undefined && { name }),
+      ...(store !== undefined && { store }),
+      ...(quantity !== undefined && { quantity: quantity ?? null }),
+      ...(estimatedPrice !== undefined && { estimatedPrice }),
+      ...(pantryItemId !== undefined && { pantryItemId: pantryItemId ?? null }),
+    },
+  });
+  res.json(item);
+});
+
+// DELETE /meal-plans/:id/groceries/:itemId
+router.delete('/meal-plans/:id/groceries/:itemId', async (req: Request, res: Response) => {
+  const itemId = parseInt(req.params.itemId, 10);
+  await prisma.groceryItem.delete({ where: { id: itemId } });
+  res.status(204).send();
+});
+
+// DELETE /meal-plans/:id — permanently delete a plan
+router.delete('/meal-plans/:id', async (req: Request, res: Response) => {
+  const id = parseInt(req.params.id, 10);
+  // Cascade deletes groceries and days (via Prisma cascade); meals must be unlinked first
+  const days = await prisma.day.findMany({ where: { planId: id }, select: { lunchId: true, dinnerId: true } });
+  const mealIds = days.flatMap((d) => [d.lunchId, d.dinnerId]).filter(Boolean) as number[];
+  await prisma.mealPlan.delete({ where: { id } });
+  if (mealIds.length) await prisma.meal.deleteMany({ where: { id: { in: mealIds } } });
+  res.status(204).send();
+});
+
+// GET /meal-plans — active plans only; ?history=true for archived
+router.get('/meal-plans', async (req: Request, res: Response) => {
+  const history = req.query.history === 'true';
   const plans = await prisma.mealPlan.findMany({
+    where: { isHistory: history },
     orderBy: { createdAt: 'desc' },
-    select: { id: true, budget: true, weeks: true, stores: true, createdAt: true },
+    select: PLAN_SELECT,
   });
   res.json(plans);
 });
 
+// GET /meal-plans/:id
 router.get('/meal-plans/:id', async (req: Request, res: Response) => {
   const id = parseInt(req.params.id, 10);
   const plan = await prisma.mealPlan.findUnique({
@@ -141,10 +215,7 @@ router.get('/meal-plans/:id', async (req: Request, res: Response) => {
       },
     },
   });
-  if (!plan) {
-    res.status(404).json({ error: 'Plan not found' });
-    return;
-  }
+  if (!plan) { res.status(404).json({ error: 'Plan not found' }); return; }
   res.json(plan);
 });
 

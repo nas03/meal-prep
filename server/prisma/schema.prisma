@@ -12,6 +12,8 @@ model MealPlan {
   budget      Float
   weeks       Int
   stores      String
+  startDate   DateTime?
+  isHistory   Boolean       @default(false)
   createdAt   DateTime      @default(now())
   days        Day[]
   groceries   GroceryItem[]
@@ -65,7 +67,9 @@ model GroceryItem {
   planId         Int
   name           String
   store          String
+  quantity       String?
   estimatedPrice Float
+  pantryItemId   Int?
   plan           MealPlan @relation(fields: [planId], references: [id], onDelete: Cascade)
 }
 
@@ -75,6 +79,7 @@ model PantryItem {
   category      String
   quantity      Float?
   unit          String?
+  leftover      String?
   alwaysStocked Boolean   @default(false)
   expiryDate    DateTime?
   updatedAt     DateTime  @updatedAt

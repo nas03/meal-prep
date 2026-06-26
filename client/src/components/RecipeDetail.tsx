@@ -3,6 +3,8 @@ import { Recipe } from '../api/client';
 interface Props {
   recipe: Recipe;
   onBack: () => void;
+  onEdit?: () => void;
+  onDelete?: () => void;
 }
 
 const tagColors: Record<string, string> = {
@@ -12,7 +14,7 @@ const tagColors: Record<string, string> = {
   'budget': 'bg-orange-50 text-orange-600',
 };
 
-export function RecipeDetail({ recipe, onBack }: Props) {
+export function RecipeDetail({ recipe, onBack, onEdit, onDelete }: Props) {
   const tags = recipe.tags ? recipe.tags.split(',').map((t) => t.trim()).filter(Boolean) : [];
   const steps = recipe.instructions
     .split(/\n|\d+\./)
@@ -21,15 +23,35 @@ export function RecipeDetail({ recipe, onBack }: Props) {
 
   return (
     <div className="max-w-2xl mx-auto px-6 py-8">
-      <button
-        onClick={onBack}
-        className="flex items-center gap-1.5 text-[13px] text-apple-text-secondary hover:text-apple-text-primary transition-colors mb-6"
-      >
-        <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round">
-          <polyline points="15 18 9 12 15 6" />
-        </svg>
-        Back to Recipes
-      </button>
+      <div className="flex items-center justify-between mb-6">
+        <button
+          onClick={onBack}
+          className="flex items-center gap-1.5 text-[13px] text-apple-text-secondary hover:text-apple-text-primary transition-colors"
+        >
+          <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round">
+            <polyline points="15 18 9 12 15 6" />
+          </svg>
+          Back to Recipes
+        </button>
+        <div className="flex items-center gap-2">
+          {onEdit && (
+            <button
+              onClick={onEdit}
+              className="px-3 py-1.5 text-[13px] bg-white/60 backdrop-blur-sm border border-white/50 rounded-btn shadow-glass-btn text-apple-text-secondary hover:text-apple-blue transition-all"
+            >
+              Edit
+            </button>
+          )}
+          {onDelete && (
+            <button
+              onClick={onDelete}
+              className="px-3 py-1.5 text-[13px] bg-white/60 backdrop-blur-sm border border-white/50 rounded-btn shadow-glass-btn text-apple-text-secondary hover:text-red-500 transition-all"
+            >
+              Delete
+            </button>
+          )}
+        </div>
+      </div>
 
       <h1 className="text-[26px] font-semibold text-apple-text-primary tracking-tight mb-3">
         {recipe.name}

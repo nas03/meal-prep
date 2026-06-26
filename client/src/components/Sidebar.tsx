@@ -1,4 +1,6 @@
+import { useState } from 'react';
 import { NavLink } from 'react-router-dom';
+import { SettingsModal } from './SettingsModal';
 
 const CalendarIcon = () => (
   <svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round">
@@ -24,11 +26,25 @@ const BookIcon = () => (
   </svg>
 );
 
+const GearIcon = () => (
+  <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round">
+    <circle cx="12" cy="12" r="3" />
+    <path d="M19.4 15a1.65 1.65 0 00.33 1.82l.06.06a2 2 0 010 2.83 2 2 0 01-2.83 0l-.06-.06a1.65 1.65 0 00-1.82-.33 1.65 1.65 0 00-1 1.51V21a2 2 0 01-4 0v-.09A1.65 1.65 0 009 19.4a1.65 1.65 0 00-1.82.33l-.06.06a2 2 0 01-2.83 0 2 2 0 010-2.83l.06-.06A1.65 1.65 0 004.68 15a1.65 1.65 0 00-1.51-1H3a2 2 0 010-4h.09A1.65 1.65 0 004.6 9a1.65 1.65 0 00-.33-1.82l-.06-.06a2 2 0 010-2.83 2 2 0 012.83 0l.06.06A1.65 1.65 0 009 4.68a1.65 1.65 0 001-1.51V3a2 2 0 014 0v.09a1.65 1.65 0 001 1.51 1.65 1.65 0 001.82-.33l.06-.06a2 2 0 012.83 0 2 2 0 010 2.83l-.06.06A1.65 1.65 0 0019.4 9a1.65 1.65 0 001.51 1H21a2 2 0 010 4h-.09a1.65 1.65 0 00-1.51 1z" />
+  </svg>
+);
+
 const AppLogoIcon = () => (
-  <svg width="28" height="28" viewBox="0 0 28 28" fill="none">
-    <rect width="28" height="28" rx="8" fill="#0071e3" />
-    <path d="M8 14c0-3.3 2.7-6 6-6s6 2.7 6 6" stroke="white" strokeWidth="2" strokeLinecap="round" />
-    <circle cx="14" cy="17" r="3" fill="white" />
+  <svg width="30" height="30" viewBox="0 0 30 30" fill="none">
+    <rect width="30" height="30" rx="9" fill="url(#logo-grad)" />
+    <defs>
+      <linearGradient id="logo-grad" x1="0" y1="0" x2="30" y2="30" gradientUnits="userSpaceOnUse">
+        <stop stopColor="#0071e3" />
+        <stop offset="1" stopColor="#0040a0" />
+      </linearGradient>
+    </defs>
+    <rect x="1" y="1" width="28" height="28" rx="8" fill="none" stroke="rgba(255,255,255,0.25)" strokeWidth="1" />
+    <path d="M8 15c0-3.9 3.1-7 7-7s7 3.1 7 7" stroke="white" strokeWidth="2" strokeLinecap="round" />
+    <circle cx="15" cy="18.5" r="3.5" fill="white" />
   </svg>
 );
 
@@ -39,28 +55,48 @@ const navItems = [
 ];
 
 export function Sidebar() {
+  const [showSettings, setShowSettings] = useState(false);
+
   return (
-    <nav className="fixed left-0 top-0 h-full w-14 bg-white border-r border-apple-border flex flex-col items-center py-4 gap-2 z-10">
-      <div className="mb-4">
-        <AppLogoIcon />
-      </div>
-      {navItems.map(({ to, icon, label }) => (
-        <NavLink
-          key={to}
-          to={to}
-          end={to === '/'}
-          title={label}
-          className={({ isActive }) =>
-            `w-10 h-10 flex items-center justify-center rounded-lg transition-colors ${
-              isActive
-                ? 'bg-apple-blue text-white'
-                : 'text-apple-text-secondary hover:bg-apple-bg hover:text-apple-text-primary'
-            }`
-          }
-        >
-          {icon}
-        </NavLink>
-      ))}
-    </nav>
+    <>
+      <nav className="fixed left-0 top-0 h-full w-14 bg-white/60 backdrop-blur-2xl backdrop-saturate-[1.75] border-r border-white/40 shadow-[inset_-1px_0_0_rgba(255,255,255,0.4),1px_0_20px_rgba(0,0,0,0.04)] flex flex-col items-center py-4 gap-1.5 z-20">
+        {/* Logo */}
+        <div className="mb-4 mt-1">
+          <AppLogoIcon />
+        </div>
+
+        {/* Nav links */}
+        {navItems.map(({ to, icon, label }) => (
+          <NavLink
+            key={to}
+            to={to}
+            end={to === '/'}
+            title={label}
+            className={({ isActive }) =>
+              `w-10 h-10 flex items-center justify-center rounded-xl transition-all duration-150 ${
+                isActive
+                  ? 'bg-apple-blue text-white shadow-[0_4px_12px_rgba(0,113,227,0.4),inset_0_1px_0_rgba(255,255,255,0.2)]'
+                  : 'text-apple-text-secondary hover:bg-white/60 hover:text-apple-text-primary hover:shadow-glass-btn'
+              }`
+            }
+          >
+            {icon}
+          </NavLink>
+        ))}
+
+        {/* Settings at bottom */}
+        <div className="mt-auto">
+          <button
+            onClick={() => setShowSettings(true)}
+            title="Settings"
+            className="w-10 h-10 flex items-center justify-center rounded-xl text-apple-text-secondary hover:bg-white/60 hover:text-apple-text-primary hover:shadow-glass-btn transition-all duration-150"
+          >
+            <GearIcon />
+          </button>
+        </div>
+      </nav>
+
+      {showSettings && <SettingsModal onClose={() => setShowSettings(false)} />}
+    </>
   );
 }

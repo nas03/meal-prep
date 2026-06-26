@@ -1,3 +1,4 @@
+import Anthropic from '@anthropic-ai/sdk';
 import { Server } from '@modelcontextprotocol/sdk/server/index.js';
 import { StdioServerTransport } from '@modelcontextprotocol/sdk/server/stdio.js';
 import {
@@ -5,43 +6,52 @@ import {
   ListToolsRequestSchema,
 } from '@modelcontextprotocol/sdk/types.js';
 
-const APP_BASE_URL = 'http://localhost:3001';
+const APP_BASE_URL = process.env.APP_BASE_URL ?? 'http://localhost:3001';
 
 const server = new Server(
-  { name: 'meal-prep', version: '1.0.0' },
+  { name: 'meal-prep', version: '2.0.0' },
   { capabilities: { tools: {} } }
 );
+
+// ── Helper ─────────────────────────────────────────────────────────────────
+
+async function appFetch(path: string, options?: RequestInit) {
+  const res = await fetch(`${APP_BASE_URL}/api${path}`, {
+    ...options,
+    signal: AbortSignal.timeout(30_000),
+  });
+  if (!res.ok) {
+    const body = await res.text().catch(() => res.statusText);
+    throw new Error(`${options?.method ?? 'GET'} ${path} failed (${res.status}): ${body}`);
+  }
+  return res.status === 204 ? null : res.json();
+}
+
+const json = (body: unknown) => ({
+  method: 'POST' as const,
+  headers: { 'Content-Type': 'application/json' },
+  body: JSON.stringify(body),
+});
+
+// ── Tool list ───────────────────────────────────────────────────────────────
 
 server.setRequestHandler(ListToolsRequestSchema, async () => ({
   tools: [
     {
       name: 'get_pantry_items',
-      description:
-        'Fetch all current pantry items so they can be excluded from the grocery list.',
-      inputSchema: {
-        type: 'object',
-        properties: {},
-        required: [],
-      },
+      description: 'Fetch all pantry items with full details: id, name, category, quantity, unit, leftover (remaining amount, e.g. "0.5kg"), alwaysStocked, expiryDate, updatedAt. Use pantry item names to exclude already-stocked ingredients from grocery lists.',
+      inputSchema: { type: 'object', properties: {}, required: [] },
     },
     {
       name: 'push_meal_plan',
-      description: 'Push a generated meal plan into the Meal Prep app.',
+      description: 'Push a fully-formed meal plan JSON into the Meal Prep app. The current active plan is NOT archived automatically — use generate_meal_plan if you want that behaviour.',
       inputSchema: {
         type: 'object',
         properties: {
           budget: { type: 'number', description: 'Total grocery budget in AUD' },
           weeks: { type: 'integer', description: 'Number of weeks (1–4)' },
-          stores: {
-            type: 'array',
-            items: { type: 'string', enum: ['coles', 'woolworths'] },
-            description: 'Stores included in the plan',
-          },
-          pantryItems: {
-            type: 'array',
-            items: { type: 'string' },
-            description: 'Pantry items excluded from the grocery list',
-          },
+          stores: { type: 'array', items: { type: 'string', enum: ['coles', 'woolworths'] } },
+          pantryItems: { type: 'array', items: { type: 'string' } },
           plan: {
             type: 'object',
             properties: {
@@ -52,6 +62,7 @@ server.setRequestHandler(ListToolsRequestSchema, async () => ({
                   properties: {
                     item: { type: 'string' },
                     store: { type: 'string' },
+                    quantity: { type: 'string', description: 'Optional quantity/size, e.g. "500g", "2 cans"' },
                     estimatedPrice: { type: 'number' },
                   },
                   required: ['item', 'store', 'estimatedPrice'],
@@ -63,22 +74,8 @@ server.setRequestHandler(ListToolsRequestSchema, async () => ({
                   type: 'object',
                   properties: {
                     day: { type: 'integer' },
-                    lunch: {
-                      type: 'object',
-                      properties: {
-                        recipeName: { type: 'string' },
-                        recipeId: { type: ['integer', 'null'] },
-                      },
-                      required: ['recipeName', 'recipeId'],
-                    },
-                    dinner: {
-                      type: 'object',
-                      properties: {
-                        recipeName: { type: 'string' },
-                        recipeId: { type: ['integer', 'null'] },
-                      },
-                      required: ['recipeName', 'recipeId'],
-                    },
+                    lunch: { type: 'object', properties: { recipeName: { type: 'string' }, recipeId: { type: ['integer', 'null'] } }, required: ['recipeName', 'recipeId'] },
+                    dinner: { type: 'object', properties: { recipeName: { type: 'string' }, recipeId: { type: ['integer', 'null'] } }, required: ['recipeName', 'recipeId'] },
                   },
                   required: ['day', 'lunch', 'dinner'],
                 },
@@ -91,28 +88,14 @@ server.setRequestHandler(ListToolsRequestSchema, async () => ({
                     name: { type: 'string' },
                     prepTime: { type: 'integer' },
                     instructions: { type: 'string' },
-                    ingredients: {
-                      type: 'array',
-                      items: {
-                        type: 'object',
-                        properties: {
-                          name: { type: 'string' },
-                          quantity: { type: 'number' },
-                          unit: { type: 'string' },
-                        },
-                        required: ['name', 'quantity', 'unit'],
-                      },
-                    },
+                    ingredients: { type: 'array', items: { type: 'object', properties: { name: { type: 'string' }, quantity: { type: 'number' }, unit: { type: 'string' } }, required: ['name', 'quantity', 'unit'] } },
                     protein: { type: 'number' },
                     fiber: { type: 'number' },
                     carbs: { type: 'number' },
                     calories: { type: 'number' },
                     tags: { type: 'array', items: { type: 'string' } },
                   },
-                  required: [
-                    'name', 'prepTime', 'instructions', 'ingredients',
-                    'protein', 'fiber', 'carbs', 'calories', 'tags',
-                  ],
+                  required: ['name', 'prepTime', 'instructions', 'ingredients', 'protein', 'fiber', 'carbs', 'calories', 'tags'],
                 },
               },
             },
@@ -122,41 +105,232 @@ server.setRequestHandler(ListToolsRequestSchema, async () => ({
         required: ['budget', 'weeks', 'stores', 'pantryItems', 'plan'],
       },
     },
+    {
+      name: 'generate_meal_plan',
+      description:
+        'Auto-generate a complete meal plan using AI. IMPORTANT: call get_pantry_items first, then pass the result as pantryItems here so the AI knows what is already stocked. The current active plan (if any) is automatically archived to history first.',
+      inputSchema: {
+        type: 'object',
+        properties: {
+          budget: { type: 'number', description: 'Total grocery budget in AUD, e.g. 150' },
+          weeks: { type: 'integer', description: 'Number of weeks to plan (1–4)' },
+          pantryItems: {
+            type: 'array',
+            items: { type: 'string' },
+            description: 'List of pantry item names from get_pantry_items — these will be excluded from the grocery list',
+          },
+          stores: {
+            type: 'array',
+            items: { type: 'string', enum: ['coles', 'woolworths'] },
+            description: 'Preferred supermarkets',
+            default: ['coles', 'woolworths'],
+          },
+          preferences: {
+            type: 'string',
+            description: 'Optional dietary preferences or notes, e.g. "high protein, no pork"',
+          },
+        },
+        required: ['budget', 'weeks', 'pantryItems'],
+      },
+    },
+    {
+      name: 'generate_recipe',
+      description:
+        'Ask AI to create a new recipe and save it to the app. Describe what you want (e.g. "a quick high-protein chicken dish under 30 min"). Returns the saved recipe with its id.',
+      inputSchema: {
+        type: 'object',
+        properties: {
+          description: { type: 'string', description: 'Natural language description of the desired recipe' },
+        },
+        required: ['description'],
+      },
+    },
+    {
+      name: 'edit_recipe',
+      description: 'Edit an existing recipe by id. Only the provided fields are updated. Use get_recipes first to find the id.',
+      inputSchema: {
+        type: 'object',
+        properties: {
+          id: { type: 'integer', description: 'Recipe id to edit' },
+          name: { type: 'string' },
+          prepTime: { type: 'integer' },
+          instructions: { type: 'string' },
+          protein: { type: 'number' },
+          fiber: { type: 'number' },
+          carbs: { type: 'number' },
+          calories: { type: 'number' },
+          tags: { type: 'array', items: { type: 'string' } },
+          ingredients: {
+            type: 'array',
+            description: 'Full replacement list — omit to leave ingredients unchanged',
+            items: {
+              type: 'object',
+              properties: {
+                name: { type: 'string' },
+                quantity: { type: 'number' },
+                unit: { type: 'string' },
+              },
+              required: ['name', 'quantity', 'unit'],
+            },
+          },
+        },
+        required: ['id'],
+      },
+    },
+    {
+      name: 'get_recipes',
+      description: 'List all recipes saved in the app.',
+      inputSchema: { type: 'object', properties: {}, required: [] },
+    },
   ],
 }));
+
+// ── Tool handlers ───────────────────────────────────────────────────────────
 
 server.setRequestHandler(CallToolRequestSchema, async (request) => {
   const { name, arguments: args } = request.params;
 
+  // ── get_pantry_items ──────────────────────────────────────────────────────
   if (name === 'get_pantry_items') {
-    const response = await fetch(`${APP_BASE_URL}/api/pantry`);
-    if (!response.ok) {
-      throw new Error(`Failed to fetch pantry: ${response.statusText}`);
-    }
-    const items = await response.json();
+    const items = await appFetch('/pantry');
+    return { content: [{ type: 'text', text: JSON.stringify(items, null, 2) }] };
+  }
+
+  // ── get_recipes ───────────────────────────────────────────────────────────
+  if (name === 'get_recipes') {
+    const recipes = await appFetch('/recipes');
+    return { content: [{ type: 'text', text: JSON.stringify(recipes, null, 2) }] };
+  }
+
+  // ── push_meal_plan ────────────────────────────────────────────────────────
+  if (name === 'push_meal_plan') {
+    const result = await appFetch('/meal-plan', json(args)) as { planId: number; recipesCreated: number; daysCreated: number };
     return {
-      content: [{ type: 'text', text: JSON.stringify(items, null, 2) }],
+      content: [{ type: 'text', text: `Plan pushed. planId=${result.planId}, recipesCreated=${result.recipesCreated}, daysCreated=${result.daysCreated}` }],
     };
   }
 
-  if (name === 'push_meal_plan') {
-    const response = await fetch(`${APP_BASE_URL}/api/meal-plan`, {
-      method: 'POST',
-      headers: { 'Content-Type': 'application/json' },
-      body: JSON.stringify(args),
-    });
-    if (!response.ok) {
-      const error = await response.text();
-      throw new Error(`Failed to push meal plan: ${error}`);
+  // ── generate_meal_plan ────────────────────────────────────────────────────
+  if (name === 'generate_meal_plan') {
+    const { budget, weeks, pantryItems: pantryNames = [], stores = ['coles', 'woolworths'], preferences } = args as {
+      budget: number; weeks: number; pantryItems: string[]; stores?: string[]; preferences?: string;
+    };
+
+    // Archive the current active plan (most recent)
+    const activePlans = await appFetch('/meal-plans') as Array<{ id: number }>;
+    if (activePlans.length > 0) {
+      await appFetch(`/meal-plans/${activePlans[0].id}/archive`, { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: '{}' });
     }
-    const result = await response.json() as { planId: number; recipesCreated: number; daysCreated: number };
+
+    // 3. Generate via Claude
+    const client = new Anthropic();
+    const days = weeks * 7;
+
+    const prompt = `You are a meal prep assistant. Generate a ${weeks}-week meal plan (${days} days) with the following constraints:
+- Total grocery budget: $${budget} AUD
+- Preferred stores: ${stores.join(', ')}
+- Already in pantry (exclude from grocery list): ${pantryNames.length ? pantryNames.join(', ') : 'nothing'}
+- Dietary preferences: ${preferences ?? 'none'}
+
+Rules:
+- Each day has lunch and dinner
+- Repeat meals across days to be efficient (meal prep style)
+- Use 4–8 distinct recipes total
+- Each recipe must include realistic macros (protein, fiber, carbs, calories per serving)
+- Grocery list should cover ingredients NOT already in pantry
+- Prices should be realistic for Australian supermarkets
+
+Respond ONLY with valid JSON matching this exact schema (no markdown, no explanation):
+{
+  "groceryList": [{"item": string, "store": "coles"|"woolworths", "quantity": string, "estimatedPrice": number}],
+  "recipes": [{
+    "name": string,
+    "prepTime": number,
+    "instructions": string,
+    "ingredients": [{"name": string, "quantity": number, "unit": string}],
+    "protein": number, "fiber": number, "carbs": number, "calories": number,
+    "tags": string[]
+  }],
+  "days": [{"day": number, "lunch": {"recipeName": string, "recipeId": null}, "dinner": {"recipeName": string, "recipeId": null}}]
+}`;
+
+    const message = await client.messages.create({
+      model: 'claude-sonnet-4-6',
+      max_tokens: 8192,
+      messages: [{ role: 'user', content: prompt }],
+    });
+
+    const rawText = message.content.find((b) => b.type === 'text')?.text ?? '';
+    // Strip any accidental markdown fences
+    const jsonText = rawText.replace(/^```json?\n?/, '').replace(/\n?```$/, '').trim();
+    const plan = JSON.parse(jsonText) as {
+      groceryList: unknown[];
+      recipes: unknown[];
+      days: unknown[];
+    };
+
+    // 4. Push the new plan
+    const payload = { budget, weeks, stores, pantryItems: pantryNames, plan };
+    const result = await appFetch('/meal-plan', json(payload)) as { planId: number; recipesCreated: number; daysCreated: number };
+
     return {
-      content: [
-        {
-          type: 'text',
-          text: `Plan pushed successfully. planId=${result.planId}, recipesCreated=${result.recipesCreated}, daysCreated=${result.daysCreated}`,
-        },
-      ],
+      content: [{
+        type: 'text',
+        text: `Generated and pushed new meal plan! planId=${result.planId}, ${result.recipesCreated} recipes, ${result.daysCreated} days. Previous plan was archived to history.`,
+      }],
+    };
+  }
+
+  // ── generate_recipe ───────────────────────────────────────────────────────
+  if (name === 'generate_recipe') {
+    const { description } = args as { description: string };
+
+    const client = new Anthropic();
+    const prompt = `You are a recipe creator. Generate one recipe based on this description: "${description}".
+
+Respond ONLY with valid JSON (no markdown, no explanation):
+{
+  "name": string,
+  "prepTime": number,
+  "instructions": string,
+  "ingredients": [{"name": string, "quantity": number, "unit": string}],
+  "protein": number,
+  "fiber": number,
+  "carbs": number,
+  "calories": number,
+  "tags": string[]
+}`;
+
+    const message = await client.messages.create({
+      model: 'claude-sonnet-4-6',
+      max_tokens: 2048,
+      messages: [{ role: 'user', content: prompt }],
+    });
+
+    const rawText = message.content.find((b) => b.type === 'text')?.text ?? '';
+    const jsonText = rawText.replace(/^```json?\n?/, '').replace(/\n?```$/, '').trim();
+    const recipe = JSON.parse(jsonText) as {
+      name: string; prepTime: number; instructions: string;
+      ingredients: Array<{ name: string; quantity: number; unit: string }>;
+      protein: number; fiber: number; carbs: number; calories: number; tags: string[];
+    };
+
+    const saved = await appFetch('/recipes', json(recipe)) as { id: number; name: string };
+    return {
+      content: [{ type: 'text', text: `Recipe "${saved.name}" created with id=${saved.id}.` }],
+    };
+  }
+
+  // ── edit_recipe ───────────────────────────────────────────────────────────
+  if (name === 'edit_recipe') {
+    const { id, ...updates } = args as { id: number; [key: string]: unknown };
+    const updated = await appFetch(`/recipes/${id}`, {
+      method: 'PUT',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify(updates),
+    }) as { id: number; name: string };
+    return {
+      content: [{ type: 'text', text: `Recipe id=${updated.id} ("${updated.name}") updated successfully.` }],
     };
   }
 
