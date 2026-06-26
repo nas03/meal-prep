@@ -108,6 +108,13 @@ export function MealPlan() {
   }
 
   async function handleRestore(id: number) {
+    // Swap: send every currently-active plan back to history, then make this one
+    // active. The restored plan is still in history here, so it isn't in `summaries`.
+    if (summaries.length > 0 &&
+        !confirm('Make this the active plan? The current active plan will be moved to history.')) {
+      return;
+    }
+    await Promise.all(summaries.map((s) => api.mealPlans.archive(s.id)));
     await api.mealPlans.restore(id);
     await loadSummaries();
     setTab('active');
