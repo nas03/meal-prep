@@ -58,8 +58,10 @@ Replace `/absolute/path/to/meal-prep` with the actual path on your machine (e.g.
 
 Restart Claude Desktop after editing. You can then ask Claude to:
 
-- **Check your pantry:** "What's in my pantry?" → calls `get_pantry_items`
-- **Generate and push a plan:** "Generate a 2-week meal plan for $180 budget at Coles and Woolworths, then push it to the app" → calls `push_meal_plan`
+- **Check your pantry:** "What's in my pantry?" → calls `mealprep_get_pantry_items`
+- **Generate and push a plan:** "Generate a 2-week meal plan for $180 budget at Coles and Woolworths, then push it to the app" → calls `mealprep_generate_meal_plan`
+
+📖 **For the full day-to-day workflow** (dietary profile, generating plans, shopping, cooking, editing recipes with Claude, history & insights), see [USAGE.md](USAGE.md).
 
 ## Project Structure
 

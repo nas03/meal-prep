@@ -128,21 +128,23 @@ Claude Desktop talks to a dedicated stdio MCP server (`mcp-server/`) that bridge
 
 ### MCP Tools
 
+Built with the modern MCP TypeScript SDK (`McpServer` + `registerTool`): Zod-validated inputs, tool annotations (`readOnlyHint`/`destructiveHint`/`idempotentHint`/`openWorldHint`), `structuredContent` + `outputSchema` on read tools, and actionable in-band error messages. Tools are service-prefixed (`mealprep_`) to avoid collisions with other MCP servers.
+
 | Tool | Purpose |
 |---|---|
-| `get_pantry_items` | Fetch all pantry items with full details (id, name, category, quantity, unit, leftover, alwaysStocked, expiryDate). Call this **before** generating a plan so stocked items are excluded. |
-| `get_recipes` | List all saved recipes. |
-| `get_profile` | Fetch the dietary profile (daily targets + preferences + allergies) to tailor generated content. |
-| `push_meal_plan` | Push a fully-formed meal plan JSON (grocery list + recipes + days) into the app. Does **not** archive the current plan. |
-| `generate_meal_plan` | AI-generate a complete plan from `budget`, `weeks`, and `pantryItems`, archive the current active plan, and push the new one. Automatically folds in the saved dietary profile (targets, preferences, allergies) and **prioritises using up partially-used pantry items** (leftover-aware) to reduce waste. |
-| `generate_recipe` | AI-generate a single recipe from a natural-language description and save it. |
-| `edit_recipe` | Edit an existing recipe by id (partial fields; ingredients are a full replacement when provided). |
+| `mealprep_get_pantry_items` | Fetch all pantry items with full details (id, name, category, quantity, unit, leftover, alwaysStocked, expiryDate). Call this **before** generating a plan so stocked items are excluded. *(read-only)* |
+| `mealprep_get_recipes` | List all saved recipes with full details. *(read-only)* |
+| `mealprep_get_profile` | Fetch the dietary profile (daily targets + preferences + allergies) to tailor generated content. *(read-only)* |
+| `mealprep_push_meal_plan` | Push a fully-formed meal plan JSON (grocery list + recipes + days) into the app. Does **not** archive the current plan. |
+| `mealprep_generate_meal_plan` | AI-generate a complete plan from `budget`, `weeks`, and `pantryItems`, archive the current active plan, and push the new one. Automatically folds in the saved dietary profile (targets, preferences, allergies) and **prioritises using up partially-used pantry items** (leftover-aware) to reduce waste. *(archives the active plan — destructive hint)* |
+| `mealprep_generate_recipe` | AI-generate a single recipe from a natural-language description and save it. |
+| `mealprep_edit_recipe` | Edit an existing recipe by id — partial fields including servings, rating, notes, and imageUrl; ingredients are a full replacement when provided. |
 
 ### Key Endpoints
 
 | Method & path | Description |
 |---|---|
-| `POST /api/meal-plan` | Create a plan from a full plan payload (used by `push_meal_plan` / `generate_meal_plan`). |
+| `POST /api/meal-plan` | Create a plan from a full plan payload (used by `mealprep_push_meal_plan` / `mealprep_generate_meal_plan`). |
 | `GET /api/meal-plans?history=<bool>` | List active or archived plans. |
 | `GET /api/meal-plans/:id` | Full plan with days + groceries. |
 | `PATCH /api/meal-plans/:id` | Update budget / weeks / stores / startDate / actualSpend. |
@@ -255,12 +257,12 @@ All recommended features have been implemented.
 
 ### ✅ High value, low effort
 - ~~Expiring-soon alerts~~ — pantry expiry badges, "Expiring soon" filter, soonest-first sort.
-- ~~Persistent dietary profile~~ — DB-backed targets/preferences/allergies, used by `generate_meal_plan`.
+- ~~Persistent dietary profile~~ — DB-backed targets/preferences/allergies, used by `mealprep_generate_meal_plan`.
 - ~~Printable / shareable grocery list~~ — clean print view grouped by store.
 - ~~Weekly nutrition summary~~ — daily-average macros vs targets with progress bars.
 
 ### ✅ High value, medium effort
-- ~~Leftover-aware generation~~ — `generate_meal_plan` surfaces partially-used pantry items and instructs Claude to use them up first.
+- ~~Leftover-aware generation~~ — `mealprep_generate_meal_plan` surfaces partially-used pantry items and instructs Claude to use them up first.
 - ~~Cook & auto-decrement pantry~~ — per-meal "Cook" action decrements matching pantry stock via `POST /api/pantry/consume`.
 - ~~Cost analytics~~ — the Insights screen: budget vs estimated vs (editable) actual spend, with averages.
 - ~~Drag-and-drop meal rescheduling~~ — drag meals between slots; swap persisted via `POST /api/meal-plans/:id/swap-meals`.

@@ -1,21 +1,30 @@
+#!/usr/bin/env node
+/**
+ * MCP server for the Meal Prep app.
+ *
+ * Bridges Claude Desktop to the local Meal Prep REST API (Express, port 3001):
+ * reading the pantry / recipes / dietary profile, generating and pushing meal
+ * plans, and creating / editing recipes. Some tools also call the Anthropic API
+ * to generate content before pushing it to the app.
+ *
+ * Transport: stdio (single local user, run as a subprocess of Claude Desktop).
+ */
+
 import Anthropic from '@anthropic-ai/sdk';
-import { Server } from '@modelcontextprotocol/sdk/server/index.js';
+import { McpServer } from '@modelcontextprotocol/sdk/server/mcp.js';
 import { StdioServerTransport } from '@modelcontextprotocol/sdk/server/stdio.js';
-import {
-  CallToolRequestSchema,
-  ListToolsRequestSchema,
-} from '@modelcontextprotocol/sdk/types.js';
+import { z } from 'zod';
+
+// ── Constants ────────────────────────────────────────────────────────────────
 
 const APP_BASE_URL = process.env.APP_BASE_URL ?? 'http://localhost:3001';
+const GENERATION_MODEL = 'claude-sonnet-4-6';
+const CHARACTER_LIMIT = 25_000; // cap on a tool's text payload to protect context
 
-const server = new Server(
-  { name: 'meal-prep', version: '2.0.0' },
-  { capabilities: { tools: {} } }
-);
+// ── Shared helpers ───────────────────────────────────────────────────────────
 
-// ── Helper ─────────────────────────────────────────────────────────────────
-
-async function appFetch(path: string, options?: RequestInit) {
+/** Fetch the app API, throwing an Error with status + body on failure. */
+async function appFetch<T = unknown>(path: string, options?: RequestInit): Promise<T> {
   const res = await fetch(`${APP_BASE_URL}/api${path}`, {
     ...options,
     signal: AbortSignal.timeout(30_000),
@@ -24,246 +33,280 @@ async function appFetch(path: string, options?: RequestInit) {
     const body = await res.text().catch(() => res.statusText);
     throw new Error(`${options?.method ?? 'GET'} ${path} failed (${res.status}): ${body}`);
   }
-  return res.status === 204 ? null : res.json();
+  return (res.status === 204 ? null : await res.json()) as T;
 }
 
-const json = (body: unknown) => ({
-  method: 'POST' as const,
+/** Build a JSON POST request init. */
+const postJson = (body: unknown): RequestInit => ({
+  method: 'POST',
   headers: { 'Content-Type': 'application/json' },
   body: JSON.stringify(body),
 });
 
-// ── Tool list ───────────────────────────────────────────────────────────────
-
-server.setRequestHandler(ListToolsRequestSchema, async () => ({
-  tools: [
-    {
-      name: 'get_pantry_items',
-      description: 'Fetch all pantry items with full details: id, name, category, quantity, unit, leftover (remaining amount, e.g. "0.5kg"), alwaysStocked, expiryDate, updatedAt. Use pantry item names to exclude already-stocked ingredients from grocery lists.',
-      inputSchema: { type: 'object', properties: {}, required: [] },
-    },
-    {
-      name: 'push_meal_plan',
-      description: 'Push a fully-formed meal plan JSON into the Meal Prep app. The current active plan is NOT archived automatically — use generate_meal_plan if you want that behaviour.',
-      inputSchema: {
-        type: 'object',
-        properties: {
-          budget: { type: 'number', description: 'Total grocery budget in AUD' },
-          weeks: { type: 'integer', description: 'Number of weeks (1–4)' },
-          stores: { type: 'array', items: { type: 'string', enum: ['coles', 'woolworths'] } },
-          pantryItems: { type: 'array', items: { type: 'string' } },
-          plan: {
-            type: 'object',
-            properties: {
-              groceryList: {
-                type: 'array',
-                items: {
-                  type: 'object',
-                  properties: {
-                    item: { type: 'string' },
-                    store: { type: 'string' },
-                    quantity: { type: 'string', description: 'Optional quantity/size, e.g. "500g", "2 cans"' },
-                    estimatedPrice: { type: 'number' },
-                  },
-                  required: ['item', 'store', 'estimatedPrice'],
-                },
-              },
-              days: {
-                type: 'array',
-                items: {
-                  type: 'object',
-                  properties: {
-                    day: { type: 'integer' },
-                    lunch: { type: 'object', properties: { recipeName: { type: 'string' }, recipeId: { type: ['integer', 'null'] } }, required: ['recipeName', 'recipeId'] },
-                    dinner: { type: 'object', properties: { recipeName: { type: 'string' }, recipeId: { type: ['integer', 'null'] } }, required: ['recipeName', 'recipeId'] },
-                  },
-                  required: ['day', 'lunch', 'dinner'],
-                },
-              },
-              recipes: {
-                type: 'array',
-                items: {
-                  type: 'object',
-                  properties: {
-                    name: { type: 'string' },
-                    prepTime: { type: 'integer' },
-                    instructions: { type: 'string' },
-                    ingredients: { type: 'array', items: { type: 'object', properties: { name: { type: 'string' }, quantity: { type: 'number' }, unit: { type: 'string' } }, required: ['name', 'quantity', 'unit'] } },
-                    protein: { type: 'number' },
-                    fiber: { type: 'number' },
-                    carbs: { type: 'number' },
-                    calories: { type: 'number' },
-                    tags: { type: 'array', items: { type: 'string' } },
-                  },
-                  required: ['name', 'prepTime', 'instructions', 'ingredients', 'protein', 'fiber', 'carbs', 'calories', 'tags'],
-                },
-              },
-            },
-            required: ['groceryList', 'days', 'recipes'],
-          },
-        },
-        required: ['budget', 'weeks', 'stores', 'pantryItems', 'plan'],
-      },
-    },
-    {
-      name: 'generate_meal_plan',
-      description:
-        'Auto-generate a complete meal plan using AI. IMPORTANT: call get_pantry_items first, then pass the result as pantryItems here so the AI knows what is already stocked. The current active plan (if any) is automatically archived to history first.',
-      inputSchema: {
-        type: 'object',
-        properties: {
-          budget: { type: 'number', description: 'Total grocery budget in AUD, e.g. 150' },
-          weeks: { type: 'integer', description: 'Number of weeks to plan (1–4)' },
-          pantryItems: {
-            type: 'array',
-            items: { type: 'string' },
-            description: 'List of pantry item names from get_pantry_items — these will be excluded from the grocery list',
-          },
-          stores: {
-            type: 'array',
-            items: { type: 'string', enum: ['coles', 'woolworths'] },
-            description: 'Preferred supermarkets',
-            default: ['coles', 'woolworths'],
-          },
-          preferences: {
-            type: 'string',
-            description: 'Optional dietary preferences or notes, e.g. "high protein, no pork"',
-          },
-        },
-        required: ['budget', 'weeks', 'pantryItems'],
-      },
-    },
-    {
-      name: 'generate_recipe',
-      description:
-        'Ask AI to create a new recipe and save it to the app. Describe what you want (e.g. "a quick high-protein chicken dish under 30 min"). Returns the saved recipe with its id.',
-      inputSchema: {
-        type: 'object',
-        properties: {
-          description: { type: 'string', description: 'Natural language description of the desired recipe' },
-        },
-        required: ['description'],
-      },
-    },
-    {
-      name: 'edit_recipe',
-      description: 'Edit an existing recipe by id. Only the provided fields are updated. Use get_recipes first to find the id.',
-      inputSchema: {
-        type: 'object',
-        properties: {
-          id: { type: 'integer', description: 'Recipe id to edit' },
-          name: { type: 'string' },
-          prepTime: { type: 'integer' },
-          instructions: { type: 'string' },
-          protein: { type: 'number' },
-          fiber: { type: 'number' },
-          carbs: { type: 'number' },
-          calories: { type: 'number' },
-          tags: { type: 'array', items: { type: 'string' } },
-          ingredients: {
-            type: 'array',
-            description: 'Full replacement list — omit to leave ingredients unchanged',
-            items: {
-              type: 'object',
-              properties: {
-                name: { type: 'string' },
-                quantity: { type: 'number' },
-                unit: { type: 'string' },
-              },
-              required: ['name', 'quantity', 'unit'],
-            },
-          },
-        },
-        required: ['id'],
-      },
-    },
-    {
-      name: 'get_recipes',
-      description: 'List all recipes saved in the app.',
-      inputSchema: { type: 'object', properties: {}, required: [] },
-    },
-    {
-      name: 'get_profile',
-      description: 'Fetch the user\'s dietary profile: daily targets (calories, protein, fiber, carbs) and free-text preferences + allergies. Use this to tailor generated plans/recipes.',
-      inputSchema: { type: 'object', properties: {}, required: [] },
-    },
-  ],
-}));
-
-// ── Tool handlers ───────────────────────────────────────────────────────────
-
-server.setRequestHandler(CallToolRequestSchema, async (request) => {
-  const { name, arguments: args } = request.params;
-
-  // ── get_pantry_items ──────────────────────────────────────────────────────
-  if (name === 'get_pantry_items') {
-    const items = await appFetch('/pantry');
-    return { content: [{ type: 'text', text: JSON.stringify(items, null, 2) }] };
+/** Turn any thrown value into an actionable, user-facing message. */
+function describeError(err: unknown): string {
+  const msg = err instanceof Error ? err.message : String(err);
+  if (/fetch failed|ECONNREFUSED|ENOTFOUND|network|timed out|timeout|aborted/i.test(msg)) {
+    return `Could not reach the Meal Prep app at ${APP_BASE_URL}. Make sure the backend is running ` +
+      `(in the project: \`cd server && npm run dev\`). Underlying error: ${msg}`;
   }
-
-  // ── get_recipes ───────────────────────────────────────────────────────────
-  if (name === 'get_recipes') {
-    const recipes = await appFetch('/recipes');
-    return { content: [{ type: 'text', text: JSON.stringify(recipes, null, 2) }] };
+  if (err instanceof SyntaxError) {
+    return `The AI returned content that wasn't valid JSON. Please try again. Details: ${msg}`;
   }
+  return msg;
+}
 
-  // ── get_profile ───────────────────────────────────────────────────────────
-  if (name === 'get_profile') {
-    const profile = await appFetch('/profile');
-    return { content: [{ type: 'text', text: JSON.stringify(profile, null, 2) }] };
-  }
+/** Standard MCP error result (reported in-band so the agent can recover). */
+function toolError(message: string) {
+  return { isError: true as const, content: [{ type: 'text' as const, text: `Error: ${message}` }] };
+}
 
-  // ── push_meal_plan ────────────────────────────────────────────────────────
-  if (name === 'push_meal_plan') {
-    const result = await appFetch('/meal-plan', json(args)) as { planId: number; recipesCreated: number; daysCreated: number };
-    return {
-      content: [{ type: 'text', text: `Plan pushed. planId=${result.planId}, recipesCreated=${result.recipesCreated}, daysCreated=${result.daysCreated}` }],
-    };
-  }
+/** Truncate a JSON text payload if it would overwhelm the context window. */
+function clampText(text: string, hint: string): string {
+  if (text.length <= CHARACTER_LIMIT) return text;
+  return text.slice(0, CHARACTER_LIMIT) +
+    `\n\n…[truncated at ${CHARACTER_LIMIT} chars — ${hint}]`;
+}
 
-  // ── generate_meal_plan ────────────────────────────────────────────────────
-  if (name === 'generate_meal_plan') {
-    const { budget, weeks, pantryItems: pantryNames = [], stores = ['coles', 'woolworths'], preferences } = args as {
-      budget: number; weeks: number; pantryItems: string[]; stores?: string[]; preferences?: string;
-    };
+/** Require the Anthropic API key before attempting a generation tool. */
+function requireAnthropicKey(): string | null {
+  return process.env.ANTHROPIC_API_KEY ? null
+    : 'ANTHROPIC_API_KEY is not set in the MCP server environment. Add it to the `env` block of ' +
+      'the meal-prep entry in claude_desktop_config.json, then restart Claude Desktop.';
+}
 
-    // Archive the current active plan (most recent)
-    const activePlans = await appFetch('/meal-plans') as Array<{ id: number }>;
-    if (activePlans.length > 0) {
-      await appFetch(`/meal-plans/${activePlans[0].id}/archive`, { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: '{}' });
+/** Extract the first text block from an Anthropic message, stripping markdown fences. */
+function parseJsonFromMessage<T>(message: Anthropic.Message): T {
+  const raw = message.content.find((b) => b.type === 'text')?.text ?? '';
+  const jsonText = raw.replace(/^```json?\n?/, '').replace(/\n?```$/, '').trim();
+  return JSON.parse(jsonText) as T;
+}
+
+// ── Reusable Zod fragments ───────────────────────────────────────────────────
+
+const storeEnum = z.enum(['coles', 'woolworths']);
+
+const ingredientSchema = z.object({
+  name: z.string().describe('Ingredient name, e.g. "Chicken breast"'),
+  quantity: z.number().describe('Numeric amount, e.g. 200'),
+  unit: z.string().describe('Unit of the amount, e.g. "g", "ml", "cup"'),
+});
+
+// Permissive output shapes — kept loose with z.record so added app fields never
+// fail validation of structuredContent.
+const looseObject = z.record(z.string(), z.unknown());
+
+// ── Server ───────────────────────────────────────────────────────────────────
+
+const server = new McpServer({ name: 'meal-prep-mcp-server', version: '1.0.0' });
+
+// ── mealprep_get_pantry_items ────────────────────────────────────────────────
+
+server.registerTool(
+  'mealprep_get_pantry_items',
+  {
+    title: 'Get pantry items',
+    description:
+      'List every pantry item with full details: id, name, category, quantity, unit, ' +
+      'leftover (remaining amount of a partially-used item, e.g. "0.5kg"), alwaysStocked, ' +
+      'expiryDate, updatedAt.\n\n' +
+      'Call this before generating a meal plan so already-stocked ingredients are excluded ' +
+      'from the grocery list, and so leftovers can be used up first.\n\n' +
+      'Returns: { items: PantryItem[], count: number }.',
+    outputSchema: { items: z.array(looseObject), count: z.number() },
+    annotations: { readOnlyHint: true, destructiveHint: false, idempotentHint: true, openWorldHint: true },
+  },
+  async () => {
+    try {
+      const items = await appFetch<unknown[]>('/pantry');
+      const structured = { items, count: items.length };
+      return {
+        content: [{ type: 'text', text: clampText(JSON.stringify(structured, null, 2), 'narrow your request') }],
+        structuredContent: structured,
+      };
+    } catch (err) {
+      return toolError(describeError(err));
     }
+  }
+);
 
-    // Pull the saved dietary profile (targets + preferences) to tailor the plan
-    const profile = await appFetch('/profile').catch(() => null) as {
-      dailyCalories?: number | null; dailyProtein?: number | null;
-      dailyFiber?: number | null; dailyCarbs?: number | null;
-      preferences?: string | null; allergies?: string | null;
-    } | null;
+// ── mealprep_get_recipes ──────────────────────────────────────────────────────
 
-    const targets: string[] = [];
-    if (profile?.dailyCalories) targets.push(`~${profile.dailyCalories} kcal/day`);
-    if (profile?.dailyProtein) targets.push(`~${profile.dailyProtein}g protein/day`);
-    if (profile?.dailyFiber) targets.push(`~${profile.dailyFiber}g fiber/day`);
-    if (profile?.dailyCarbs) targets.push(`~${profile.dailyCarbs}g carbs/day`);
-    // Combine explicit per-call preferences with the saved profile preferences.
-    const allPrefs = [preferences, profile?.preferences].filter(Boolean).join('; ') || 'none';
-    const allergies = profile?.allergies || 'none';
+server.registerTool(
+  'mealprep_get_recipes',
+  {
+    title: 'Get recipes',
+    description:
+      'List all saved recipes with full details: id, name, prepTime, instructions, macros ' +
+      '(protein, fiber, carbs, calories), tags, servings, rating, notes, imageUrl, and ' +
+      'ingredients.\n\n' +
+      'Use this to find a recipe id before calling mealprep_edit_recipe.\n\n' +
+      'Returns: { recipes: Recipe[], count: number }.',
+    outputSchema: { recipes: z.array(looseObject), count: z.number() },
+    annotations: { readOnlyHint: true, destructiveHint: false, idempotentHint: true, openWorldHint: true },
+  },
+  async () => {
+    try {
+      const recipes = await appFetch<unknown[]>('/recipes');
+      const structured = { recipes, count: recipes.length };
+      return {
+        content: [{ type: 'text', text: clampText(JSON.stringify(structured, null, 2), 'ask for a specific recipe') }],
+        structuredContent: structured,
+      };
+    } catch (err) {
+      return toolError(describeError(err));
+    }
+  }
+);
 
-    // Leftover-aware: surface pantry items that are partially used so the plan
-    // prioritises using them up first (reduces waste).
-    const pantry = await appFetch('/pantry').catch(() => []) as Array<{ name: string; leftover?: string | null }>;
-    const leftovers = pantry
-      .filter((p) => p.leftover)
-      .map((p) => `${p.name} (${p.leftover} left)`);
+// ── mealprep_get_profile ──────────────────────────────────────────────────────
 
-    // 3. Generate via Claude
-    const client = new Anthropic();
-    const days = weeks * 7;
+server.registerTool(
+  'mealprep_get_profile',
+  {
+    title: 'Get dietary profile',
+    description:
+      "Fetch the user's dietary profile: daily targets (dailyCalories, dailyProtein, " +
+      'dailyFiber, dailyCarbs) plus free-text preferences and allergies. Any field may be ' +
+      'null if unset.\n\n' +
+      'mealprep_generate_meal_plan already folds this in automatically — call this only when ' +
+      'you need to read or reason about the targets directly.\n\n' +
+      'Returns: { profile: Profile }.',
+    outputSchema: { profile: looseObject },
+    annotations: { readOnlyHint: true, destructiveHint: false, idempotentHint: true, openWorldHint: true },
+  },
+  async () => {
+    try {
+      const profile = await appFetch<Record<string, unknown>>('/profile');
+      const structured = { profile };
+      return {
+        content: [{ type: 'text', text: JSON.stringify(structured, null, 2) }],
+        structuredContent: structured,
+      };
+    } catch (err) {
+      return toolError(describeError(err));
+    }
+  }
+);
 
-    const prompt = `You are a meal prep assistant. Generate a ${weeks}-week meal plan (${days} days) with the following constraints:
+// ── mealprep_push_meal_plan ───────────────────────────────────────────────────
+
+server.registerTool(
+  'mealprep_push_meal_plan',
+  {
+    title: 'Push a meal plan',
+    description:
+      'Push a fully-formed meal plan you have already constructed into the app. The current ' +
+      'active plan is NOT archived — use mealprep_generate_meal_plan if you want the app to ' +
+      'build the plan and archive the previous one for you.\n\n' +
+      'Returns a confirmation with planId, recipesCreated, and daysCreated.',
+    inputSchema: {
+      budget: z.number().positive().describe('Total grocery budget in AUD'),
+      weeks: z.number().int().min(1).max(4).describe('Number of weeks (1–4)'),
+      stores: z.array(storeEnum).min(1).describe('Preferred supermarkets'),
+      pantryItems: z.array(z.string()).describe('Names of items already in the pantry (excluded from the grocery list)'),
+      plan: z.object({
+        groceryList: z.array(z.object({
+          item: z.string(),
+          store: z.string(),
+          quantity: z.string().optional().describe('Optional quantity/size, e.g. "500g", "2 cans"'),
+          estimatedPrice: z.number(),
+        })),
+        days: z.array(z.object({
+          day: z.number().int(),
+          lunch: z.object({ recipeName: z.string(), recipeId: z.number().int().nullable() }),
+          dinner: z.object({ recipeName: z.string(), recipeId: z.number().int().nullable() }),
+        })),
+        recipes: z.array(z.object({
+          name: z.string(),
+          prepTime: z.number().int(),
+          instructions: z.string(),
+          ingredients: z.array(ingredientSchema),
+          protein: z.number(), fiber: z.number(), carbs: z.number(), calories: z.number(),
+          tags: z.array(z.string()),
+        })),
+      }).describe('The full plan: grocery list, daily lunch/dinner schedule, and recipes'),
+    },
+    annotations: { readOnlyHint: false, destructiveHint: false, idempotentHint: false, openWorldHint: true },
+  },
+  async (args) => {
+    try {
+      const result = await appFetch<{ planId: number; recipesCreated: number; daysCreated: number }>(
+        '/meal-plan', postJson(args)
+      );
+      return {
+        content: [{
+          type: 'text',
+          text: `Plan pushed. planId=${result.planId}, recipesCreated=${result.recipesCreated}, daysCreated=${result.daysCreated}.`,
+        }],
+      };
+    } catch (err) {
+      return toolError(describeError(err));
+    }
+  }
+);
+
+// ── mealprep_generate_meal_plan ───────────────────────────────────────────────
+
+server.registerTool(
+  'mealprep_generate_meal_plan',
+  {
+    title: 'Generate a meal plan',
+    description:
+      'AI-generate a complete meal plan from a budget and number of weeks, then push it to the app.\n\n' +
+      'Recommended: call mealprep_get_pantry_items first and pass the item names as `pantryItems` ' +
+      'so already-stocked ingredients are excluded. The saved dietary profile (targets, ' +
+      'preferences, allergies) and any partially-used pantry leftovers are folded in automatically.\n\n' +
+      'Side effects: the current active plan (if any) is archived to history first, then the new ' +
+      'plan becomes active. Returns a confirmation with the new planId and counts.',
+    inputSchema: {
+      budget: z.number().positive().describe('Total grocery budget in AUD, e.g. 150'),
+      weeks: z.number().int().min(1).max(4).describe('Number of weeks to plan (1–4)'),
+      pantryItems: z.array(z.string())
+        .describe('Pantry item names from mealprep_get_pantry_items — excluded from the grocery list'),
+      stores: z.array(storeEnum).default(['coles', 'woolworths']).describe('Preferred supermarkets'),
+      preferences: z.string().optional()
+        .describe('Optional extra dietary preferences/notes for this plan, e.g. "high protein, no pork"'),
+    },
+    annotations: { readOnlyHint: false, destructiveHint: true, idempotentHint: false, openWorldHint: true },
+  },
+  async ({ budget, weeks, pantryItems, stores, preferences }) => {
+    const keyError = requireAnthropicKey();
+    if (keyError) return toolError(keyError);
+
+    try {
+      // 1. Archive the current active plan (most recent).
+      const activePlans = await appFetch<Array<{ id: number }>>('/meal-plans');
+      if (activePlans.length > 0) {
+        await appFetch(`/meal-plans/${activePlans[0].id}/archive`, postJson({}));
+      }
+
+      // 2. Fold in the saved dietary profile.
+      const profile = await appFetch<{
+        dailyCalories?: number | null; dailyProtein?: number | null;
+        dailyFiber?: number | null; dailyCarbs?: number | null;
+        preferences?: string | null; allergies?: string | null;
+      } | null>('/profile').catch(() => null);
+
+      const targets: string[] = [];
+      if (profile?.dailyCalories) targets.push(`~${profile.dailyCalories} kcal/day`);
+      if (profile?.dailyProtein) targets.push(`~${profile.dailyProtein}g protein/day`);
+      if (profile?.dailyFiber) targets.push(`~${profile.dailyFiber}g fiber/day`);
+      if (profile?.dailyCarbs) targets.push(`~${profile.dailyCarbs}g carbs/day`);
+      const allPrefs = [preferences, profile?.preferences].filter(Boolean).join('; ') || 'none';
+      const allergies = profile?.allergies || 'none';
+
+      // 3. Leftover-aware: surface partially-used pantry items to use up first.
+      const pantry = await appFetch<Array<{ name: string; leftover?: string | null }>>('/pantry').catch(() => []);
+      const leftovers = pantry.filter((p) => p.leftover).map((p) => `${p.name} (${p.leftover} left)`);
+
+      // 4. Generate via Claude.
+      const client = new Anthropic();
+      const days = weeks * 7;
+      const prompt = `You are a meal prep assistant. Generate a ${weeks}-week meal plan (${days} days) with the following constraints:
 - Total grocery budget: $${budget} AUD
 - Preferred stores: ${stores.join(', ')}
-- Already in pantry (exclude from grocery list): ${pantryNames.length ? pantryNames.join(', ') : 'nothing'}
+- Already in pantry (exclude from grocery list): ${pantryItems.length ? pantryItems.join(', ') : 'nothing'}
 - Partially-used pantry items to USE UP FIRST (reduce waste): ${leftovers.length ? leftovers.join(', ') : 'none'}
 - Dietary preferences: ${allPrefs}
 - Allergies / must avoid: ${allergies}
@@ -292,45 +335,60 @@ Respond ONLY with valid JSON matching this exact schema (no markdown, no explana
   "days": [{"day": number, "lunch": {"recipeName": string, "recipeId": null}, "dinner": {"recipeName": string, "recipeId": null}}]
 }`;
 
-    const message = await client.messages.create({
-      model: 'claude-sonnet-4-6',
-      max_tokens: 8192,
-      messages: [{ role: 'user', content: prompt }],
-    });
+      const message = await client.messages.create({
+        model: GENERATION_MODEL,
+        max_tokens: 8192,
+        messages: [{ role: 'user', content: prompt }],
+      });
+      const plan = parseJsonFromMessage<{ groceryList: unknown[]; recipes: unknown[]; days: unknown[] }>(message);
 
-    const rawText = message.content.find((b) => b.type === 'text')?.text ?? '';
-    // Strip any accidental markdown fences
-    const jsonText = rawText.replace(/^```json?\n?/, '').replace(/\n?```$/, '').trim();
-    const plan = JSON.parse(jsonText) as {
-      groceryList: unknown[];
-      recipes: unknown[];
-      days: unknown[];
-    };
+      // 5. Push the new plan.
+      const result = await appFetch<{ planId: number; recipesCreated: number; daysCreated: number }>(
+        '/meal-plan', postJson({ budget, weeks, stores, pantryItems, plan })
+      );
 
-    // 4. Push the new plan
-    const payload = { budget, weeks, stores, pantryItems: pantryNames, plan };
-    const result = await appFetch('/meal-plan', json(payload)) as { planId: number; recipesCreated: number; daysCreated: number };
-
-    return {
-      content: [{
-        type: 'text',
-        text: `Generated and pushed new meal plan! planId=${result.planId}, ${result.recipesCreated} recipes, ${result.daysCreated} days. Previous plan was archived to history.`,
-      }],
-    };
+      return {
+        content: [{
+          type: 'text',
+          text: `Generated and pushed a new meal plan! planId=${result.planId}, ${result.recipesCreated} recipes, ` +
+            `${result.daysCreated} days. The previous active plan was archived to history.`,
+        }],
+      };
+    } catch (err) {
+      return toolError(describeError(err));
+    }
   }
+);
 
-  // ── generate_recipe ───────────────────────────────────────────────────────
-  if (name === 'generate_recipe') {
-    const { description } = args as { description: string };
+// ── mealprep_generate_recipe ──────────────────────────────────────────────────
 
-    const client = new Anthropic();
-    const prompt = `You are a recipe creator. Generate one recipe based on this description: "${description}".
+server.registerTool(
+  'mealprep_generate_recipe',
+  {
+    title: 'Generate a recipe',
+    description:
+      'Ask AI to create one new recipe from a natural-language description and save it to the app.\n\n' +
+      'Example: "a quick high-protein chicken and chickpea bowl under 25 minutes".\n\n' +
+      'Returns the saved recipe name and id.',
+    inputSchema: {
+      description: z.string().min(3).describe('Natural-language description of the desired recipe'),
+    },
+    annotations: { readOnlyHint: false, destructiveHint: false, idempotentHint: false, openWorldHint: true },
+  },
+  async ({ description }) => {
+    const keyError = requireAnthropicKey();
+    if (keyError) return toolError(keyError);
+
+    try {
+      const client = new Anthropic();
+      const prompt = `You are a recipe creator. Generate one recipe based on this description: "${description}".
 
 Respond ONLY with valid JSON (no markdown, no explanation):
 {
   "name": string,
   "prepTime": number,
   "instructions": string,
+  "servings": number,
   "ingredients": [{"name": string, "quantity": number, "unit": string}],
   "protein": number,
   "fiber": number,
@@ -339,45 +397,77 @@ Respond ONLY with valid JSON (no markdown, no explanation):
   "tags": string[]
 }`;
 
-    const message = await client.messages.create({
-      model: 'claude-sonnet-4-6',
-      max_tokens: 2048,
-      messages: [{ role: 'user', content: prompt }],
-    });
+      const message = await client.messages.create({
+        model: GENERATION_MODEL,
+        max_tokens: 2048,
+        messages: [{ role: 'user', content: prompt }],
+      });
+      const recipe = parseJsonFromMessage<Record<string, unknown>>(message);
 
-    const rawText = message.content.find((b) => b.type === 'text')?.text ?? '';
-    const jsonText = rawText.replace(/^```json?\n?/, '').replace(/\n?```$/, '').trim();
-    const recipe = JSON.parse(jsonText) as {
-      name: string; prepTime: number; instructions: string;
-      ingredients: Array<{ name: string; quantity: number; unit: string }>;
-      protein: number; fiber: number; carbs: number; calories: number; tags: string[];
-    };
-
-    const saved = await appFetch('/recipes', json(recipe)) as { id: number; name: string };
-    return {
-      content: [{ type: 'text', text: `Recipe "${saved.name}" created with id=${saved.id}.` }],
-    };
+      const saved = await appFetch<{ id: number; name: string }>('/recipes', postJson(recipe));
+      return { content: [{ type: 'text', text: `Recipe "${saved.name}" created with id=${saved.id}.` }] };
+    } catch (err) {
+      return toolError(describeError(err));
+    }
   }
+);
 
-  // ── edit_recipe ───────────────────────────────────────────────────────────
-  if (name === 'edit_recipe') {
-    const { id, ...updates } = args as { id: number; [key: string]: unknown };
-    const updated = await appFetch(`/recipes/${id}`, {
-      method: 'PUT',
-      headers: { 'Content-Type': 'application/json' },
-      body: JSON.stringify(updates),
-    }) as { id: number; name: string };
-    return {
-      content: [{ type: 'text', text: `Recipe id=${updated.id} ("${updated.name}") updated successfully.` }],
-    };
+// ── mealprep_edit_recipe ──────────────────────────────────────────────────────
+
+server.registerTool(
+  'mealprep_edit_recipe',
+  {
+    title: 'Edit a recipe',
+    description:
+      'Edit an existing recipe by id. Only the fields you provide are changed; omit a field to ' +
+      'leave it unchanged. Use mealprep_get_recipes first to find the id.\n\n' +
+      'Supports the full recipe surface, including servings (drives the in-app ingredient scaler), ' +
+      'rating, notes, and imageUrl. Pass null for rating/notes/imageUrl to clear them.\n\n' +
+      'Returns a confirmation with the updated recipe id and name.',
+    inputSchema: {
+      id: z.number().int().describe('Recipe id to edit (from mealprep_get_recipes)'),
+      name: z.string().optional(),
+      prepTime: z.number().int().optional(),
+      instructions: z.string().optional(),
+      protein: z.number().optional(),
+      fiber: z.number().optional(),
+      carbs: z.number().optional(),
+      calories: z.number().optional(),
+      tags: z.array(z.string()).optional(),
+      servings: z.number().int().min(1).optional()
+        .describe('Base number of servings the recipe yields (used by the in-app ingredient scaler)'),
+      rating: z.number().int().min(1).max(5).nullable().optional().describe('1–5 star rating, or null to clear'),
+      notes: z.string().nullable().optional().describe('Free-text personal notes, or null to clear'),
+      imageUrl: z.string().nullable().optional().describe('Image URL for the recipe, or null to clear'),
+      ingredients: z.array(ingredientSchema).optional()
+        .describe('Full replacement list — omit to leave ingredients unchanged'),
+    },
+    annotations: { readOnlyHint: false, destructiveHint: false, idempotentHint: true, openWorldHint: true },
+  },
+  async ({ id, ...updates }) => {
+    try {
+      const updated = await appFetch<{ id: number; name: string }>(`/recipes/${id}`, {
+        method: 'PUT',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify(updates),
+      });
+      return { content: [{ type: 'text', text: `Recipe id=${updated.id} ("${updated.name}") updated successfully.` }] };
+    } catch (err) {
+      return toolError(describeError(err));
+    }
   }
+);
 
-  throw new Error(`Unknown tool: ${name}`);
-});
+// ── Start ─────────────────────────────────────────────────────────────────────
 
 async function main() {
   const transport = new StdioServerTransport();
   await server.connect(transport);
+  // stdio servers must log to stderr only (stdout carries the protocol).
+  console.error(`meal-prep-mcp-server running (app: ${APP_BASE_URL})`);
 }
 
-main().catch(console.error);
+main().catch((err) => {
+  console.error('Fatal:', err);
+  process.exit(1);
+});
