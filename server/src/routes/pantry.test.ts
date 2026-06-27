@@ -8,7 +8,7 @@ vi.mock('../lib/prisma', () => ({
       findMany: vi.fn(),
       create: vi.fn(),
       update: vi.fn(),
-      delete: vi.fn(),
+      deleteMany: vi.fn(),
     },
   },
 }));
@@ -23,6 +23,7 @@ const mockItem = {
   category: 'Staples',
   quantity: 2,
   unit: 'kg',
+  leftover: null,
   alwaysStocked: false,
   expiryDate: null,
   updatedAt: new Date(),
@@ -66,11 +67,24 @@ describe('PUT /api/pantry/:id', () => {
     expect(res.status).toBe(200);
     expect(res.body.quantity).toBe(5);
   });
+
+  it('returns 400 for a non-numeric id (does not hang)', async () => {
+    const res = await request(app).put('/api/pantry/abc').send({ quantity: 5 });
+    expect(res.status).toBe(400);
+  });
+
+  it('maps a Prisma P2025 (missing record) to 404 instead of hanging', async () => {
+    vi.mocked(prisma.pantryItem.update).mockRejectedValue(
+      Object.assign(new Error('Record to update not found'), { code: 'P2025' })
+    );
+    const res = await request(app).put('/api/pantry/999').send({ quantity: 5 });
+    expect(res.status).toBe(404);
+  });
 });
 
 describe('DELETE /api/pantry/:id', () => {
-  it('deletes a pantry item', async () => {
-    vi.mocked(prisma.pantryItem.delete).mockResolvedValue(mockItem);
+  it('deletes a pantry item (idempotent)', async () => {
+    vi.mocked(prisma.pantryItem.deleteMany).mockResolvedValue({ count: 1 });
     const res = await request(app).delete('/api/pantry/1');
     expect(res.status).toBe(204);
   });

@@ -1,0 +1,22 @@
+{
+  "name": "meal-prep",
+  "version": "1.0.0",
+  "description": "Local meal-prep planner. Run `meal-prep` to start the app and open it in your browser.",
+  "private": true,
+  "type": "module",
+  "bin": {
+    "meal-prep": "bin/meal-prep.mjs"
+  },
+  "scripts": {
+    "start": "node bin/meal-prep.mjs",
+    "setup": "npm install --prefix server && npm install --prefix client && npm install --prefix mcp-server && npm run build --prefix client && npm run build --prefix server",
+    "build": "npm run build --prefix client && npm run build --prefix server",
+    "make-app": "bash bin/make-macos-app.sh"
+  },
+  "engines": {
+    "node": ">=18"
+  },
+  "files": [
+    "bin"
+  ]
+}

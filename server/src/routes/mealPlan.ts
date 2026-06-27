@@ -1,5 +1,6 @@
 import { Router, Request, Response } from 'express';
 import prisma from '../lib/prisma';
+import { asyncHandler, HttpError, parseId } from '../lib/http';
 
 const router = Router();
 
@@ -30,13 +31,25 @@ interface RecipeInput {
 
 const PLAN_SELECT = { id: true, budget: true, weeks: true, stores: true, startDate: true, isHistory: true, actualSpend: true, createdAt: true } as const;
 
+/** Parse a date string, or throw 400 if it's present but invalid. */
+function parseDate(value: unknown): Date | null {
+  if (value === null || value === undefined || value === '') return null;
+  const d = new Date(value as string);
+  if (Number.isNaN(d.getTime())) throw new HttpError(400, `Invalid date: "${value}"`);
+  return d;
+}
+
 // POST /meal-plan — create a new plan (used by MCP push_meal_plan / generate_meal_plan)
-router.post('/meal-plan', async (req: Request, res: Response) => {
+router.post('/meal-plan', asyncHandler(async (req: Request, res: Response) => {
   const { budget, weeks, stores, startDate, plan } = req.body;
-  if (!plan || !plan.groceryList || !plan.days || !plan.recipes) {
-    res.status(400).json({ error: 'plan.groceryList, plan.days, and plan.recipes are required' });
-    return;
+
+  if (typeof budget !== 'number' || typeof weeks !== 'number' || !Array.isArray(stores)) {
+    throw new HttpError(400, 'budget (number), weeks (number), and stores (array) are required');
   }
+  if (!plan || !plan.groceryList || !plan.days || !plan.recipes) {
+    throw new HttpError(400, 'plan.groceryList, plan.days, and plan.recipes are required');
+  }
+  const start = parseDate(startDate);
 
   const result = await prisma.$transaction(async (tx) => {
     const recipeMap = new Map<string, number>();
@@ -72,7 +85,7 @@ router.post('/meal-plan', async (req: Request, res: Response) => {
         budget,
         weeks,
         stores: (stores as string[]).join(','),
-        ...(startDate && { startDate: new Date(startDate) }),
+        ...(start && { startDate: start }),
         groceries: {
           create: (plan.groceryList as GroceryInput[]).map((g) => ({
             name: g.item,
@@ -96,15 +109,14 @@ router.post('/meal-plan', async (req: Request, res: Response) => {
   });
 
   res.status(201).json(result);
-});
+}));
 
 // PATCH /meal-plans/:id — update budget/weeks/stores/startDate
-router.patch('/meal-plans/:id', async (req: Request, res: Response) => {
-  const id = parseInt(req.params.id, 10);
+router.patch('/meal-plans/:id', asyncHandler(async (req: Request, res: Response) => {
+  const id = parseId(req.params.id);
   const { budget, weeks, stores, startDate, actualSpend } = req.body;
   if (budget === undefined && weeks === undefined && stores === undefined && startDate === undefined && actualSpend === undefined) {
-    res.status(400).json({ error: 'At least one field is required' });
-    return;
+    throw new HttpError(400, 'At least one field is required');
   }
   const plan = await prisma.mealPlan.update({
     where: { id },
@@ -112,20 +124,24 @@ router.patch('/meal-plans/:id', async (req: Request, res: Response) => {
       ...(budget !== undefined && { budget }),
       ...(weeks !== undefined && { weeks }),
       ...(stores !== undefined && { stores: Array.isArray(stores) ? stores.join(',') : stores }),
-      ...(startDate !== undefined && { startDate: startDate ? new Date(startDate) : null }),
+      ...(startDate !== undefined && { startDate: parseDate(startDate) }),
       ...(actualSpend !== undefined && { actualSpend: actualSpend ?? null }),
     },
     select: PLAN_SELECT,
   });
   res.json(plan);
-});
+}));
 
 // POST /meal-plans/:id/swap-meals — swap two meal slots (drag-and-drop reschedule)
 // Body: { fromDayId, fromSlot: 'lunch'|'dinner', toDayId, toSlot: 'lunch'|'dinner' }
-router.post('/meal-plans/:id/swap-meals', async (req: Request, res: Response) => {
+router.post('/meal-plans/:id/swap-meals', asyncHandler(async (req: Request, res: Response) => {
   const { fromDayId, fromSlot, toDayId, toSlot } = req.body as {
     fromDayId: number; fromSlot: 'lunch' | 'dinner'; toDayId: number; toSlot: 'lunch' | 'dinner';
   };
+  if (!Number.isInteger(fromDayId) || !Number.isInteger(toDayId) ||
+      !['lunch', 'dinner'].includes(fromSlot) || !['lunch', 'dinner'].includes(toSlot)) {
+    throw new HttpError(400, 'fromDayId, toDayId (integers) and fromSlot, toSlot ("lunch"|"dinner") are required');
+  }
   const slotData = (s: 'lunch' | 'dinner', mealId: number | null) =>
     s === 'lunch' ? { lunchId: mealId } : { dinnerId: mealId };
 
@@ -134,7 +150,7 @@ router.post('/meal-plans/:id/swap-meals', async (req: Request, res: Response) =>
       tx.day.findUnique({ where: { id: fromDayId } }),
       tx.day.findUnique({ where: { id: toDayId } }),
     ]);
-    if (!fromDay || !toDay) throw new Error('Day not found');
+    if (!fromDay || !toDay) throw new HttpError(404, 'Day not found');
 
     const fromMealId = fromSlot === 'lunch' ? fromDay.lunchId : fromDay.dinnerId;
     const toMealId = toSlot === 'lunch' ? toDay.lunchId : toDay.dinnerId;
@@ -148,45 +164,40 @@ router.post('/meal-plans/:id/swap-meals', async (req: Request, res: Response) =>
   });
 
   res.status(204).send();
-});
+}));
 
 // POST /meal-plans/:id/archive — move a plan to history
-router.post('/meal-plans/:id/archive', async (req: Request, res: Response) => {
-  const id = parseInt(req.params.id, 10);
-  const plan = await prisma.mealPlan.update({
-    where: { id },
-    data: { isHistory: true },
-    select: PLAN_SELECT,
-  });
+router.post('/meal-plans/:id/archive', asyncHandler(async (req: Request, res: Response) => {
+  const id = parseId(req.params.id);
+  const plan = await prisma.mealPlan.update({ where: { id }, data: { isHistory: true }, select: PLAN_SELECT });
   res.json(plan);
-});
+}));
 
 // POST /meal-plans/:id/restore — pull a plan out of history
-router.post('/meal-plans/:id/restore', async (req: Request, res: Response) => {
-  const id = parseInt(req.params.id, 10);
-  const plan = await prisma.mealPlan.update({
-    where: { id },
-    data: { isHistory: false },
-    select: PLAN_SELECT,
-  });
+router.post('/meal-plans/:id/restore', asyncHandler(async (req: Request, res: Response) => {
+  const id = parseId(req.params.id);
+  const plan = await prisma.mealPlan.update({ where: { id }, data: { isHistory: false }, select: PLAN_SELECT });
   res.json(plan);
-});
+}));
 
 // POST /meal-plans/:id/groceries
-router.post('/meal-plans/:id/groceries', async (req: Request, res: Response) => {
-  const planId = parseInt(req.params.id, 10);
+router.post('/meal-plans/:id/groceries', asyncHandler(async (req: Request, res: Response) => {
+  const planId = parseId(req.params.id);
   const { name, store, quantity, estimatedPrice } = req.body;
   if (!name || !store || estimatedPrice === undefined) {
-    res.status(400).json({ error: 'name, store, and estimatedPrice are required' });
-    return;
+    throw new HttpError(400, 'name, store, and estimatedPrice are required');
   }
+  // Verify the plan exists so a bad id returns 404 rather than a raw FK error.
+  const plan = await prisma.mealPlan.findUnique({ where: { id: planId }, select: { id: true } });
+  if (!plan) throw new HttpError(404, 'Plan not found');
+
   const item = await prisma.groceryItem.create({ data: { planId, name, store, quantity: quantity ?? null, estimatedPrice } });
   res.status(201).json(item);
-});
+}));
 
 // PUT /meal-plans/:id/groceries/:itemId
-router.put('/meal-plans/:id/groceries/:itemId', async (req: Request, res: Response) => {
-  const itemId = parseInt(req.params.itemId, 10);
+router.put('/meal-plans/:id/groceries/:itemId', asyncHandler(async (req: Request, res: Response) => {
+  const itemId = parseId(req.params.itemId, 'itemId');
   const { name, store, quantity, estimatedPrice, pantryItemId } = req.body;
   const item = await prisma.groceryItem.update({
     where: { id: itemId },
@@ -199,28 +210,29 @@ router.put('/meal-plans/:id/groceries/:itemId', async (req: Request, res: Respon
     },
   });
   res.json(item);
-});
+}));
 
 // DELETE /meal-plans/:id/groceries/:itemId
-router.delete('/meal-plans/:id/groceries/:itemId', async (req: Request, res: Response) => {
-  const itemId = parseInt(req.params.itemId, 10);
-  await prisma.groceryItem.delete({ where: { id: itemId } });
+router.delete('/meal-plans/:id/groceries/:itemId', asyncHandler(async (req: Request, res: Response) => {
+  const itemId = parseId(req.params.itemId, 'itemId');
+  // Idempotent: succeed even if the item is already gone.
+  await prisma.groceryItem.deleteMany({ where: { id: itemId } });
   res.status(204).send();
-});
+}));
 
 // DELETE /meal-plans/:id — permanently delete a plan
-router.delete('/meal-plans/:id', async (req: Request, res: Response) => {
-  const id = parseInt(req.params.id, 10);
+router.delete('/meal-plans/:id', asyncHandler(async (req: Request, res: Response) => {
+  const id = parseId(req.params.id);
   // Cascade deletes groceries and days (via Prisma cascade); meals must be unlinked first
   const days = await prisma.day.findMany({ where: { planId: id }, select: { lunchId: true, dinnerId: true } });
   const mealIds = days.flatMap((d) => [d.lunchId, d.dinnerId]).filter(Boolean) as number[];
   await prisma.mealPlan.delete({ where: { id } });
   if (mealIds.length) await prisma.meal.deleteMany({ where: { id: { in: mealIds } } });
   res.status(204).send();
-});
+}));
 
 // GET /meal-plans — active plans only; ?history=true for archived
-router.get('/meal-plans', async (req: Request, res: Response) => {
+router.get('/meal-plans', asyncHandler(async (req: Request, res: Response) => {
   const history = req.query.history === 'true';
   const plans = await prisma.mealPlan.findMany({
     where: { isHistory: history },
@@ -228,11 +240,11 @@ router.get('/meal-plans', async (req: Request, res: Response) => {
     select: PLAN_SELECT,
   });
   res.json(plans);
-});
+}));
 
 // GET /meal-plans/:id
-router.get('/meal-plans/:id', async (req: Request, res: Response) => {
-  const id = parseInt(req.params.id, 10);
+router.get('/meal-plans/:id', asyncHandler(async (req: Request, res: Response) => {
+  const id = parseId(req.params.id);
   const plan = await prisma.mealPlan.findUnique({
     where: { id },
     include: {
@@ -246,8 +258,8 @@ router.get('/meal-plans/:id', async (req: Request, res: Response) => {
       },
     },
   });
-  if (!plan) { res.status(404).json({ error: 'Plan not found' }); return; }
+  if (!plan) throw new HttpError(404, 'Plan not found');
   res.json(plan);
-});
+}));
 
 export default router;

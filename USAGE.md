@@ -19,13 +19,16 @@ You never type budgets or recipes into the app's UI to generate a plan — you a
 
 | Tool | What it does |
 |---|---|
+| **`mealprep_plan_week`** ⭐ | **The all-in-one.** Reads your kitchen, shops a Coles/Woolies grocery list within your budget for N weeks, builds the recipes + daily schedule, and pushes everything into the app (archiving the previous plan). Folds in your dietary profile and uses up leftovers first. |
 | `mealprep_get_pantry_items` | Reads your pantry (name, quantity, **leftover**, expiry, category). |
 | `mealprep_get_profile` | Reads your dietary profile (daily calorie/protein/fiber/carb targets, preferences, allergies). |
 | `mealprep_get_recipes` | Lists every saved recipe with full details. |
-| `mealprep_generate_meal_plan` | AI-generates a full plan from a budget + number of weeks, archives the current active plan to history, and pushes the new one. Folds in your dietary profile and prioritises using up pantry leftovers. |
+| `mealprep_generate_meal_plan` | Lower-level variant of `plan_week` where you pass the pantry item names yourself. |
 | `mealprep_push_meal_plan` | Pushes a plan you've already fully specified (does **not** archive the current plan). |
 | `mealprep_generate_recipe` | Creates one new recipe from a description and saves it. |
 | `mealprep_edit_recipe` | Edits an existing recipe by id — including servings, rating, notes, and photo. |
+
+> For everyday planning, just one tool — `mealprep_plan_week` — does the whole flow. The others are there for finer-grained control.
 
 You don't need to name the tools; Claude picks them. The examples below are just things to say.
 
@@ -57,13 +60,13 @@ Then, in Claude Desktop:
 
 ## 3. Generate a meal plan
 
-The main event. A good prompt names the budget and the number of weeks:
+The main event — now a single tool (`mealprep_plan_week`). Just name the budget and weeks:
 
-> *"Check my pantry, then generate a 2-week meal plan for a $180 budget at Coles and Woolworths. Push it to the app."*
+> *"Plan my meals for 2 weeks on a $180 budget at Coles and Woolworths."*
 
-What happens:
-1. Claude reads your pantry and dietary profile.
-2. It generates recipes, a daily lunch/dinner schedule, and a store-grouped grocery list.
+What happens (all in one call):
+1. Claude reads your kitchen (pantry + leftovers) and dietary profile.
+2. It shops a store-grouped grocery list within budget, and builds the recipes + daily lunch/dinner schedule.
 3. Your **current active plan is moved to History**, and the new one becomes active.
 
 Refresh the app — the new plan is on the **Meal Plan** page. Set a **start date** (top bar) so today's row highlights and the week auto-opens.

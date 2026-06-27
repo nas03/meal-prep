@@ -1,29 +1,30 @@
 import { Router, Request, Response } from 'express';
 import prisma from '../lib/prisma';
+import { asyncHandler, HttpError, parseId } from '../lib/http';
 
 const router = Router();
 
-router.get('/', async (_req: Request, res: Response) => {
+router.get('/', asyncHandler(async (_req: Request, res: Response) => {
   const recipes = await prisma.recipe.findMany({
     orderBy: { name: 'asc' },
     include: { ingredients: true },
   });
   res.json(recipes);
-});
+}));
 
-router.get('/:id', async (req: Request, res: Response) => {
-  const id = parseInt(req.params.id, 10);
+router.get('/:id', asyncHandler(async (req: Request, res: Response) => {
+  const id = parseId(req.params.id);
   const recipe = await prisma.recipe.findUnique({ where: { id }, include: { ingredients: true } });
-  if (!recipe) { res.status(404).json({ error: 'Recipe not found' }); return; }
+  if (!recipe) throw new HttpError(404, 'Recipe not found');
   res.json(recipe);
-});
+}));
 
-router.post('/', async (req: Request, res: Response) => {
+router.post('/', asyncHandler(async (req: Request, res: Response) => {
   const { name, prepTime, instructions, protein, fiber, carbs, calories, tags, servings, rating, notes, imageUrl, ingredients } = req.body;
   if (!name || !instructions) {
-    res.status(400).json({ error: 'name and instructions are required' });
-    return;
+    throw new HttpError(400, 'name and instructions are required');
   }
+  // A duplicate name surfaces as Prisma P2002 → mapped to 409 by the error handler.
   const recipe = await prisma.recipe.create({
     data: {
       name,
@@ -47,11 +48,16 @@ router.post('/', async (req: Request, res: Response) => {
     include: { ingredients: true },
   });
   res.status(201).json(recipe);
-});
+}));
 
-router.put('/:id', async (req: Request, res: Response) => {
-  const id = parseInt(req.params.id, 10);
+router.put('/:id', asyncHandler(async (req: Request, res: Response) => {
+  const id = parseId(req.params.id);
   const { name, prepTime, instructions, protein, fiber, carbs, calories, tags, servings, rating, notes, imageUrl, ingredients } = req.body;
+
+  // Ensure the recipe exists first so a missing id returns 404 (not a 404 buried
+  // in the transaction, and not a confusing partial update).
+  const existing = await prisma.recipe.findUnique({ where: { id }, select: { id: true } });
+  if (!existing) throw new HttpError(404, 'Recipe not found');
 
   const recipe = await prisma.$transaction(async (tx) => {
     await tx.recipe.update({
@@ -85,13 +91,14 @@ router.put('/:id', async (req: Request, res: Response) => {
   });
 
   res.json(recipe);
-});
+}));
 
-router.delete('/:id', async (req: Request, res: Response) => {
-  const id = parseInt(req.params.id, 10);
+router.delete('/:id', asyncHandler(async (req: Request, res: Response) => {
+  const id = parseId(req.params.id);
   await prisma.meal.updateMany({ where: { recipeId: id }, data: { recipeId: null } });
-  await prisma.recipe.delete({ where: { id } });
+  // Idempotent: succeed even if the recipe is already gone.
+  await prisma.recipe.deleteMany({ where: { id } });
   res.status(204).send();
-});
+}));
 
 export default router;

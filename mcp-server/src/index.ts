@@ -20,6 +20,7 @@ import { z } from 'zod';
 const APP_BASE_URL = process.env.APP_BASE_URL ?? 'http://localhost:3001';
 const GENERATION_MODEL = 'claude-sonnet-4-6';
 const CHARACTER_LIMIT = 25_000; // cap on a tool's text payload to protect context
+const DEFAULT_LOCATION = 'Darlington, Sydney NSW 2008, Australia';
 
 // ── Shared helpers ───────────────────────────────────────────────────────────
 
@@ -80,6 +81,144 @@ function parseJsonFromMessage<T>(message: Anthropic.Message): T {
   const raw = message.content.find((b) => b.type === 'text')?.text ?? '';
   const jsonText = raw.replace(/^```json?\n?/, '').replace(/\n?```$/, '').trim();
   return JSON.parse(jsonText) as T;
+}
+
+// ── Plan generation (shared by generate_meal_plan and plan_week) ──────────────
+
+interface DietaryProfile {
+  dailyCalories?: number | null; dailyProtein?: number | null;
+  dailyFiber?: number | null; dailyCarbs?: number | null;
+  preferences?: string | null; allergies?: string | null;
+}
+
+interface GeneratedPlan {
+  groceryList: Array<{ estimatedPrice?: number }>;
+  recipes: unknown[];
+  days: unknown[];
+}
+
+interface PlanOutcome {
+  planId: number;
+  recipesCreated: number;
+  daysCreated: number;
+  groceryItemCount: number;
+  estimatedTotal: number;
+  withinBudget: boolean;
+  stores: string[];
+  excludedFromShopping: string[];
+  usedUpLeftovers: string[];
+  archivedPreviousPlan: boolean;
+}
+
+function buildPlanPrompt(p: {
+  budget: number; weeks: number; stores: string[];
+  pantryNames: string[]; leftovers: string[];
+  allPrefs: string; allergies: string; targets: string[];
+  location?: string; currentDeals?: string;
+}): string {
+  const days = p.weeks * 7;
+  const location = p.location ?? DEFAULT_LOCATION;
+  const dealsSection = p.currentDeals?.trim()
+    ? `\n- Current weekly specials / real prices for ${location} (USE THESE actual prices in the grocery list):\n${p.currentDeals}`
+    : `\n- Location: ${location} — use prices typical for this suburb (no current specials provided; estimate from standard shelf prices at these stores)`;
+  return `You are a meal prep assistant. Generate a ${p.weeks}-week meal plan (${days} days) with the following constraints:
+- Total grocery budget: $${p.budget} AUD (the grocery list total must stay at or under this)
+- Shop at these supermarkets only: ${p.stores.join(', ')}
+- Already in the kitchen (exclude from grocery list): ${p.pantryNames.length ? p.pantryNames.join(', ') : 'nothing'}
+- Partially-used kitchen items to USE UP FIRST (reduce waste): ${p.leftovers.length ? p.leftovers.join(', ') : 'none'}
+- Dietary preferences: ${p.allPrefs}
+- Allergies / must avoid: ${p.allergies}
+- Daily nutrition targets (lunch + dinner should help reach these): ${p.targets.length ? p.targets.join(', ') : 'none specified'}${dealsSection}
+
+Rules:
+- Each day has lunch and dinner
+- Repeat meals across days to be efficient (meal prep style)
+- Use 4–8 distinct recipes total
+- Prioritise recipes that use up the partially-used kitchen items listed above before they spoil
+- Prioritise on-special items (from the deals list above) where they fit the plan
+- Each recipe must include realistic macros (protein, fiber, carbs, calories per serving)
+- Grocery list should cover ingredients NOT already in the kitchen, using the real prices provided (or realistic shelf prices if no deals given), summing to at or under the budget
+
+Respond ONLY with valid JSON matching this exact schema (no markdown, no explanation):
+{
+  "groceryList": [{"item": string, "store": "coles"|"woolworths", "quantity": string, "estimatedPrice": number}],
+  "recipes": [{
+    "name": string,
+    "prepTime": number,
+    "instructions": string,
+    "ingredients": [{"name": string, "quantity": number, "unit": string}],
+    "protein": number, "fiber": number, "carbs": number, "calories": number,
+    "tags": string[]
+  }],
+  "days": [{"day": number, "lunch": {"recipeName": string, "recipeId": null}, "dinner": {"recipeName": string, "recipeId": null}}]
+}`;
+}
+
+/**
+ * Full "kitchen → shop → plan → push" pipeline shared by the generation tools.
+ * Reads the kitchen + dietary profile, generates the plan via Claude, pushes it,
+ * then archives whatever was active before. Generation happens BEFORE archiving,
+ * so a failure never loses the current active plan.
+ */
+async function generateAndPushPlan(opts: {
+  budget: number; weeks: number; stores: string[];
+  extraPreferences?: string; pantryNamesOverride?: string[];
+  currentDeals?: string;
+}): Promise<PlanOutcome> {
+  const { budget, weeks, stores, extraPreferences, pantryNamesOverride, currentDeals } = opts;
+
+  // Kitchen: names to exclude from shopping + partially-used leftovers to use up.
+  const pantry = await appFetch<Array<{ name: string; leftover?: string | null }>>('/pantry').catch(() => []);
+  const pantryNames = pantryNamesOverride ?? pantry.map((p) => p.name);
+  const leftovers = pantry.filter((p) => p.leftover).map((p) => `${p.name} (${p.leftover} left)`);
+
+  // Snapshot the currently-active plans (archived only after a successful push).
+  const previouslyActive = await appFetch<Array<{ id: number }>>('/meal-plans').catch(() => []);
+
+  // Dietary profile → targets + combined preferences/allergies.
+  const profile = await appFetch<DietaryProfile | null>('/profile').catch(() => null);
+  const targets: string[] = [];
+  if (profile?.dailyCalories) targets.push(`~${profile.dailyCalories} kcal/day`);
+  if (profile?.dailyProtein) targets.push(`~${profile.dailyProtein}g protein/day`);
+  if (profile?.dailyFiber) targets.push(`~${profile.dailyFiber}g fiber/day`);
+  if (profile?.dailyCarbs) targets.push(`~${profile.dailyCarbs}g carbs/day`);
+  const allPrefs = [extraPreferences, profile?.preferences].filter(Boolean).join('; ') || 'none';
+  const allergies = profile?.allergies || 'none';
+
+  // Generate via Claude.
+  const client = new Anthropic();
+  const message = await client.messages.create({
+    model: GENERATION_MODEL,
+    max_tokens: 8192,
+    messages: [{ role: 'user', content: buildPlanPrompt({ budget, weeks, stores, pantryNames, leftovers, allPrefs, allergies, targets, currentDeals }) }],
+  });
+  const plan = parseJsonFromMessage<GeneratedPlan>(message);
+
+  // Push the new plan (creates the new active plan).
+  const result = await appFetch<{ planId: number; recipesCreated: number; daysCreated: number }>(
+    '/meal-plan', postJson({ budget, weeks, stores, pantryItems: pantryNames, plan })
+  );
+
+  // Archive the plans that were active before, so only the new one stays active.
+  for (const p of previouslyActive) {
+    await appFetch(`/meal-plans/${p.id}/archive`, postJson({})).catch(() => { /* best-effort */ });
+  }
+
+  const groceryList = plan.groceryList ?? [];
+  const estimatedTotal = Math.round(groceryList.reduce((s, g) => s + (Number(g.estimatedPrice) || 0), 0) * 100) / 100;
+
+  return {
+    planId: result.planId,
+    recipesCreated: result.recipesCreated,
+    daysCreated: result.daysCreated,
+    groceryItemCount: groceryList.length,
+    estimatedTotal,
+    withinBudget: estimatedTotal <= budget,
+    stores,
+    excludedFromShopping: pantryNames,
+    usedUpLeftovers: leftovers,
+    archivedPreviousPlan: previouslyActive.length > 0,
+  };
 }
 
 // ── Reusable Zod fragments ───────────────────────────────────────────────────
@@ -257,6 +396,10 @@ server.registerTool(
       'Recommended: call mealprep_get_pantry_items first and pass the item names as `pantryItems` ' +
       'so already-stocked ingredients are excluded. The saved dietary profile (targets, ' +
       'preferences, allergies) and any partially-used pantry leftovers are folded in automatically.\n\n' +
+      'IMPORTANT — before calling this tool, use web search to fetch the current weekly specials ' +
+      'and prices at Coles and Woolworths for Darlington, Sydney NSW 2008. Paste the relevant ' +
+      'deals (item name, price, store, any size/weight) into the `currentDeals` parameter so the ' +
+      'generated grocery list uses real, up-to-date prices and prioritises on-special items.\n\n' +
       'Side effects: the current active plan (if any) is archived to history first, then the new ' +
       'plan becomes active. Returns a confirmation with the new planId and counts.',
     inputSchema: {
@@ -267,93 +410,113 @@ server.registerTool(
       stores: z.array(storeEnum).default(['coles', 'woolworths']).describe('Preferred supermarkets'),
       preferences: z.string().optional()
         .describe('Optional extra dietary preferences/notes for this plan, e.g. "high protein, no pork"'),
+      currentDeals: z.string().optional()
+        .describe('Current weekly specials and shelf prices fetched from Coles/Woolworths for Darlington, Sydney NSW 2008. Paste as plain text: item, price, store, size. Used to produce accurate grocery costs and prioritise on-sale items.'),
     },
     annotations: { readOnlyHint: false, destructiveHint: true, idempotentHint: false, openWorldHint: true },
   },
-  async ({ budget, weeks, pantryItems, stores, preferences }) => {
+  async ({ budget, weeks, pantryItems, stores, preferences, currentDeals }) => {
     const keyError = requireAnthropicKey();
     if (keyError) return toolError(keyError);
-
     try {
-      // 1. Archive the current active plan (most recent).
-      const activePlans = await appFetch<Array<{ id: number }>>('/meal-plans');
-      if (activePlans.length > 0) {
-        await appFetch(`/meal-plans/${activePlans[0].id}/archive`, postJson({}));
-      }
-
-      // 2. Fold in the saved dietary profile.
-      const profile = await appFetch<{
-        dailyCalories?: number | null; dailyProtein?: number | null;
-        dailyFiber?: number | null; dailyCarbs?: number | null;
-        preferences?: string | null; allergies?: string | null;
-      } | null>('/profile').catch(() => null);
-
-      const targets: string[] = [];
-      if (profile?.dailyCalories) targets.push(`~${profile.dailyCalories} kcal/day`);
-      if (profile?.dailyProtein) targets.push(`~${profile.dailyProtein}g protein/day`);
-      if (profile?.dailyFiber) targets.push(`~${profile.dailyFiber}g fiber/day`);
-      if (profile?.dailyCarbs) targets.push(`~${profile.dailyCarbs}g carbs/day`);
-      const allPrefs = [preferences, profile?.preferences].filter(Boolean).join('; ') || 'none';
-      const allergies = profile?.allergies || 'none';
-
-      // 3. Leftover-aware: surface partially-used pantry items to use up first.
-      const pantry = await appFetch<Array<{ name: string; leftover?: string | null }>>('/pantry').catch(() => []);
-      const leftovers = pantry.filter((p) => p.leftover).map((p) => `${p.name} (${p.leftover} left)`);
-
-      // 4. Generate via Claude.
-      const client = new Anthropic();
-      const days = weeks * 7;
-      const prompt = `You are a meal prep assistant. Generate a ${weeks}-week meal plan (${days} days) with the following constraints:
-- Total grocery budget: $${budget} AUD
-- Preferred stores: ${stores.join(', ')}
-- Already in pantry (exclude from grocery list): ${pantryItems.length ? pantryItems.join(', ') : 'nothing'}
-- Partially-used pantry items to USE UP FIRST (reduce waste): ${leftovers.length ? leftovers.join(', ') : 'none'}
-- Dietary preferences: ${allPrefs}
-- Allergies / must avoid: ${allergies}
-- Daily nutrition targets (lunch + dinner should help reach these): ${targets.length ? targets.join(', ') : 'none specified'}
-
-Rules:
-- Each day has lunch and dinner
-- Repeat meals across days to be efficient (meal prep style)
-- Use 4–8 distinct recipes total
-- Prioritise recipes that use up the partially-used pantry items listed above before they spoil
-- Each recipe must include realistic macros (protein, fiber, carbs, calories per serving)
-- Grocery list should cover ingredients NOT already in pantry
-- Prices should be realistic for Australian supermarkets
-
-Respond ONLY with valid JSON matching this exact schema (no markdown, no explanation):
-{
-  "groceryList": [{"item": string, "store": "coles"|"woolworths", "quantity": string, "estimatedPrice": number}],
-  "recipes": [{
-    "name": string,
-    "prepTime": number,
-    "instructions": string,
-    "ingredients": [{"name": string, "quantity": number, "unit": string}],
-    "protein": number, "fiber": number, "carbs": number, "calories": number,
-    "tags": string[]
-  }],
-  "days": [{"day": number, "lunch": {"recipeName": string, "recipeId": null}, "dinner": {"recipeName": string, "recipeId": null}}]
-}`;
-
-      const message = await client.messages.create({
-        model: GENERATION_MODEL,
-        max_tokens: 8192,
-        messages: [{ role: 'user', content: prompt }],
-      });
-      const plan = parseJsonFromMessage<{ groceryList: unknown[]; recipes: unknown[]; days: unknown[] }>(message);
-
-      // 5. Push the new plan.
-      const result = await appFetch<{ planId: number; recipesCreated: number; daysCreated: number }>(
-        '/meal-plan', postJson({ budget, weeks, stores, pantryItems, plan })
-      );
-
+      const o = await generateAndPushPlan({ budget, weeks, stores, extraPreferences: preferences, pantryNamesOverride: pantryItems, currentDeals });
       return {
         content: [{
           type: 'text',
-          text: `Generated and pushed a new meal plan! planId=${result.planId}, ${result.recipesCreated} recipes, ` +
-            `${result.daysCreated} days. The previous active plan was archived to history.`,
+          text: `Generated and pushed a new meal plan! planId=${o.planId}, ${o.recipesCreated} recipes, ${o.daysCreated} days, ` +
+            `${o.groceryItemCount} grocery items (est. $${o.estimatedTotal} / $${budget} budget). ` +
+            (o.archivedPreviousPlan ? 'The previous active plan was archived to history.' : ''),
         }],
       };
+    } catch (err) {
+      return toolError(describeError(err));
+    }
+  }
+);
+
+// ── mealprep_plan_week (one-shot: kitchen → shop → plan → push) ────────────────
+
+server.registerTool(
+  'mealprep_plan_week',
+  {
+    title: 'Plan the week — shop & build from your kitchen',
+    description:
+      "One-shot workflow that does a whole meal-prep cycle in a single call. Prefer this over " +
+      "chaining mealprep_get_pantry_items + mealprep_generate_meal_plan.\n\n" +
+      "It: (1) reads what's already in your kitchen so nothing is re-bought and partially-used " +
+      "leftovers get used up first; (2) shops a grocery list at the chosen stores (Coles / " +
+      "Woolworths), priced using REAL current prices and sized to your budget and number of weeks; " +
+      "(3) creates the recipes and the daily lunch/dinner schedule; and (4) pushes everything into " +
+      "the app, archiving the previous active plan to history.\n\n" +
+      "IMPORTANT — BEFORE calling this tool you MUST use web search to fetch today's weekly " +
+      "specials and shelf prices at Coles (coles.com.au) and Woolworths (woolworths.com.au) for " +
+      "the suburb Darlington, Sydney NSW 2008. Then paste the relevant deals (item name, price, " +
+      "store, size/weight) into the `currentDeals` parameter. This gives the planner real, " +
+      "location-specific prices instead of generic estimates, and lets it prioritise on-special " +
+      "items to stretch the budget further.\n\n" +
+      "Your saved dietary profile (calorie/protein/fiber/carb targets, preferences, allergies) is " +
+      "applied automatically — no need to fetch it first.\n\n" +
+      "Args:\n" +
+      "  - budget (number): total grocery budget in AUD, e.g. 180\n" +
+      "  - weeks (integer 1–4): how many weeks to plan\n" +
+      "  - stores (array of 'coles'|'woolworths', optional): defaults to both\n" +
+      "  - preferences (string, optional): extra notes for this plan, e.g. \"high protein, no pork\"\n" +
+      "  - currentDeals (string, STRONGLY RECOMMENDED): weekly specials + shelf prices fetched " +
+      "from Coles/Woolworths for Darlington NSW 2008 — item, price, store, size.\n\n" +
+      "Returns: { planId, weeks, days, recipesCreated, groceryItemCount, estimatedTotal, budget, " +
+      "withinBudget, stores, excludedFromShopping, usedUpLeftovers, archivedPreviousPlan }.",
+    inputSchema: {
+      budget: z.number().positive().describe('Total grocery budget in AUD, e.g. 180'),
+      weeks: z.number().int().min(1).max(4).describe('Number of weeks to plan (1–4)'),
+      stores: z.array(storeEnum).default(['coles', 'woolworths']).describe('Supermarkets to shop at'),
+      preferences: z.string().optional().describe('Optional extra preferences/notes for this plan'),
+      currentDeals: z.string().optional()
+        .describe('STRONGLY RECOMMENDED. Current weekly specials and real shelf prices fetched from Coles/Woolworths for Darlington, Sydney NSW 2008. Plain text: item name, price, store, size/weight. Fetch this via web search BEFORE calling the tool.'),
+    },
+    outputSchema: {
+      planId: z.number(),
+      weeks: z.number(),
+      days: z.number(),
+      recipesCreated: z.number(),
+      groceryItemCount: z.number(),
+      estimatedTotal: z.number(),
+      budget: z.number(),
+      withinBudget: z.boolean(),
+      stores: z.array(z.string()),
+      excludedFromShopping: z.array(z.string()),
+      usedUpLeftovers: z.array(z.string()),
+      archivedPreviousPlan: z.boolean(),
+    },
+    annotations: { readOnlyHint: false, destructiveHint: true, idempotentHint: false, openWorldHint: true },
+  },
+  async ({ budget, weeks, stores, preferences, currentDeals }) => {
+    const keyError = requireAnthropicKey();
+    if (keyError) return toolError(keyError);
+    try {
+      const o = await generateAndPushPlan({ budget, weeks, stores, extraPreferences: preferences, currentDeals });
+      const structured = {
+        planId: o.planId,
+        weeks,
+        days: o.daysCreated,
+        recipesCreated: o.recipesCreated,
+        groceryItemCount: o.groceryItemCount,
+        estimatedTotal: o.estimatedTotal,
+        budget,
+        withinBudget: o.withinBudget,
+        stores: o.stores,
+        excludedFromShopping: o.excludedFromShopping,
+        usedUpLeftovers: o.usedUpLeftovers,
+        archivedPreviousPlan: o.archivedPreviousPlan,
+      };
+      const text =
+        `Done! Planned ${weeks} week(s): ${o.daysCreated} days, ${o.recipesCreated} recipes, ` +
+        `${o.groceryItemCount} grocery items at ${o.stores.join(' & ')}, ` +
+        `est. $${o.estimatedTotal} / $${budget} (${o.withinBudget ? 'within budget' : 'OVER budget'}). ` +
+        (o.excludedFromShopping.length ? `Skipped ${o.excludedFromShopping.length} item(s) already in your kitchen. ` : '') +
+        (o.usedUpLeftovers.length ? `Used up leftovers: ${o.usedUpLeftovers.join(', ')}. ` : '') +
+        (o.archivedPreviousPlan ? 'Previous plan archived. ' : '') +
+        `New active plan id=${o.planId}.`;
+      return { content: [{ type: 'text', text }], structuredContent: structured };
     } catch (err) {
       return toolError(describeError(err));
     }

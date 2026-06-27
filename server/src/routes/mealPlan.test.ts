@@ -65,16 +65,16 @@ const validBody = {
 
 describe('POST /api/meal-plan', () => {
   beforeEach(() => {
-    vi.mocked(prisma.$transaction).mockImplementation(async (fn: any) => fn(prisma));
+    vi.mocked(prisma.$transaction).mockImplementation((async (fn: any) => fn(prisma)) as any);
     let recipeIdCounter = 1;
-    vi.mocked(prisma.recipe.upsert).mockImplementation(async ({ create }: any) => ({
+    vi.mocked(prisma.recipe.upsert).mockImplementation((async ({ create }: any) => ({
       id: recipeIdCounter++,
       ...create,
-    }));
-    vi.mocked(prisma.meal.create).mockImplementation(async ({ data }: any) => ({
+    })) as any);
+    vi.mocked(prisma.meal.create).mockImplementation((async ({ data }: any) => ({
       id: Math.floor(Math.random() * 1000),
       ...data,
-    }));
+    })) as any);
     vi.mocked(prisma.day.create).mockResolvedValue({} as any);
     vi.mocked(prisma.mealPlan.create).mockResolvedValue({
       id: 1,

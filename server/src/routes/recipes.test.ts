@@ -7,6 +7,7 @@ vi.mock('../lib/prisma', () => ({
     recipe: {
       findMany: vi.fn(),
       findUnique: vi.fn(),
+      create: vi.fn(),
     },
   },
 }));
@@ -50,5 +51,15 @@ describe('GET /api/recipes/:id', () => {
     vi.mocked(prisma.recipe.findUnique).mockResolvedValue(null);
     const res = await request(app).get('/api/recipes/999');
     expect(res.status).toBe(404);
+  });
+});
+
+describe('POST /api/recipes', () => {
+  it('maps a duplicate name (Prisma P2002) to 409 instead of hanging', async () => {
+    vi.mocked(prisma.recipe.create).mockRejectedValue(
+      Object.assign(new Error('Unique constraint failed'), { code: 'P2002', meta: { target: ['name'] } })
+    );
+    const res = await request(app).post('/api/recipes').send({ name: 'Tuna Pasta', instructions: 'x' });
+    expect(res.status).toBe(409);
   });
 });

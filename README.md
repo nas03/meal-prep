@@ -2,7 +2,45 @@
 
 Local meal prep planner. Claude Desktop generates weekly plans and pushes them into the app via an MCP connector.
 
-## Setup
+## Run it as an app (`meal-prep` command)
+
+Install once, then launch the whole app with a single command — it builds the client, starts the server (which serves the client on one port), and opens it in your browser.
+
+```bash
+# From the project root, one-time install + build + register the command:
+npm run setup        # installs deps for server/client/mcp-server and builds
+npm link             # registers the global `meal-prep` command (no sudo on a user-owned npm prefix)
+
+# From then on, anywhere:
+meal-prep
+```
+
+`meal-prep` opens **http://localhost:3001** in your default browser and keeps running until you press **Ctrl+C**. If the app is already running it just opens the browser.
+
+Flags:
+- `meal-prep --rebuild` — force a fresh client + server build (run this after pulling code changes).
+- `meal-prep --no-open` — start without opening a browser.
+
+> The first run builds the client and server (~10–40s); later runs start in ~1s.
+> To remove the global command later: `npm unlink -g meal-prep`.
+
+### Double-clickable macOS app
+
+Prefer a Dock icon over the terminal? Build a native `.app` bundle:
+
+```bash
+npm run setup            # if you haven't already (installs + builds)
+npm run make-app         # creates "Meal Prep.app" in the project root
+# or: npm run make-app -- --install   # also copies it to /Applications
+```
+
+Then **double-click "Meal Prep.app"** (or drag it to your Dock). It boots the server and opens the app in your browser; **Quit** (or Force Quit) stops the server. Re-run `npm run make-app` after moving the repo or switching Node versions (the bundle bakes in their absolute paths). Optional: drop a 1024×1024 PNG at `bin/app-icon.png` before building to get a custom icon.
+
+> The bundle is generated locally, so Gatekeeper won't block it. If macOS ever warns about an "unidentified developer", right-click the app → **Open** once.
+
+This single-process mode is for everyday use. For active development (hot reload), use the two-terminal dev setup below.
+
+## Setup (development)
 
 ### 1. Install dependencies
 
@@ -67,10 +105,15 @@ Restart Claude Desktop after editing. You can then ask Claude to:
 
 ```
 meal-prep/
-├── server/          # Express + Prisma REST API (port 3001)
-├── client/          # React + Vite frontend (port 3000)
+├── bin/             # `meal-prep` launcher CLI
+├── server/          # Express + Prisma REST API (port 3001); also serves the built client in app mode
+├── client/          # React + Vite frontend (dev: port 3000)
 └── mcp-server/      # MCP connector for Claude Desktop
 ```
+
+**Two ways to run:**
+- **App mode** (`meal-prep`): the server serves the built client, so everything is one process on **http://localhost:3001**.
+- **Dev mode** (two terminals): Vite serves the client on **http://localhost:3000** with hot reload, talking to the backend on 3001.
 
 ## API Endpoints
 

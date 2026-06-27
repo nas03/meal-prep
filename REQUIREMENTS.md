@@ -132,11 +132,12 @@ Built with the modern MCP TypeScript SDK (`McpServer` + `registerTool`): Zod-val
 
 | Tool | Purpose |
 |---|---|
+| `mealprep_plan_week` | **One-shot workflow** — reads the kitchen, shops a Coles/Woolworths grocery list within budget for N weeks, builds recipes + the daily schedule, and pushes everything; archives the previous active plan. Folds in the dietary profile and uses up leftovers first. Returns rich `structuredContent` (planId, counts, estimatedTotal vs budget, withinBudget, excluded pantry items, used-up leftovers). *(archives the active plan — destructive hint)* |
 | `mealprep_get_pantry_items` | Fetch all pantry items with full details (id, name, category, quantity, unit, leftover, alwaysStocked, expiryDate). Call this **before** generating a plan so stocked items are excluded. *(read-only)* |
 | `mealprep_get_recipes` | List all saved recipes with full details. *(read-only)* |
 | `mealprep_get_profile` | Fetch the dietary profile (daily targets + preferences + allergies) to tailor generated content. *(read-only)* |
 | `mealprep_push_meal_plan` | Push a fully-formed meal plan JSON (grocery list + recipes + days) into the app. Does **not** archive the current plan. |
-| `mealprep_generate_meal_plan` | AI-generate a complete plan from `budget`, `weeks`, and `pantryItems`, archive the current active plan, and push the new one. Automatically folds in the saved dietary profile (targets, preferences, allergies) and **prioritises using up partially-used pantry items** (leftover-aware) to reduce waste. *(archives the active plan — destructive hint)* |
+| `mealprep_generate_meal_plan` | Lower-level variant of `mealprep_plan_week` where the caller supplies `pantryItems` explicitly (instead of the tool reading the kitchen). Same generate-and-push pipeline. *(archives the active plan — destructive hint)* |
 | `mealprep_generate_recipe` | AI-generate a single recipe from a natural-language description and save it. |
 | `mealprep_edit_recipe` | Edit an existing recipe by id — partial fields including servings, rating, notes, and imageUrl; ingredients are a full replacement when provided. |
 
