@@ -15,6 +15,43 @@ router.get('/', async (_req: Request, res: Response) => {
   res.json(items);
 });
 
+// POST /api/pantry/consume — decrement pantry stock after cooking a recipe.
+// Body: { items: [{ name, quantity, unit }] }. Matches pantry items by name
+// (case-insensitive substring); decrements quantity when units align, else
+// records what was used in `leftover`. Always-stocked items are never reduced.
+router.post('/consume', async (req: Request, res: Response) => {
+  const { items } = req.body as { items: Array<{ name: string; quantity: number; unit: string }> };
+  if (!Array.isArray(items)) { res.status(400).json({ error: 'items array is required' }); return; }
+
+  const pantry = await prisma.pantryItem.findMany();
+  const updated: string[] = [];
+  const skipped: string[] = [];
+
+  for (const ing of items) {
+    const needle = ing.name.trim().toLowerCase();
+    if (!needle) continue;
+    const match = pantry.find((p) =>
+      !p.alwaysStocked &&
+      (p.name.toLowerCase().includes(needle) || needle.includes(p.name.toLowerCase()))
+    );
+    if (!match) { skipped.push(ing.name); continue; }
+
+    const unitsMatch = (match.unit ?? '').toLowerCase() === (ing.unit ?? '').toLowerCase();
+    if (match.quantity != null && unitsMatch) {
+      const next = Math.max(0, match.quantity - (ing.quantity ?? 0));
+      await prisma.pantryItem.update({ where: { id: match.id }, data: { quantity: next } });
+      match.quantity = next; // reflect locally in case of duplicate ingredients
+      updated.push(`${match.name} → ${next}${match.unit ?? ''}`);
+    } else {
+      const note = `used ${ing.quantity}${ing.unit} (${new Date().toLocaleDateString('en-AU')})`;
+      await prisma.pantryItem.update({ where: { id: match.id }, data: { leftover: note } });
+      updated.push(`${match.name} → ${note}`);
+    }
+  }
+
+  res.json({ updated, skipped });
+});
+
 router.post('/', async (req: Request, res: Response) => {
   const { name, category, quantity, unit, leftover, alwaysStocked, expiryDate } = req.body;
   if (!name || !category) {

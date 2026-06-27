@@ -14,6 +14,7 @@ model MealPlan {
   stores      String
   startDate   DateTime?
   isHistory   Boolean       @default(false)
+  actualSpend Float?
   createdAt   DateTime      @default(now())
   days        Day[]
   groceries   GroceryItem[]
@@ -49,6 +50,10 @@ model Recipe {
   carbs        Float
   calories     Float
   tags         String
+  servings     Int                @default(1)
+  rating       Int?
+  notes        String?
+  imageUrl     String?
   ingredients  RecipeIngredient[]
   meals        Meal[]
 }

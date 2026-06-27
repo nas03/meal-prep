@@ -4,6 +4,7 @@ import { Sidebar } from './components/Sidebar';
 import { MealPlan } from './pages/MealPlan';
 import { Pantry } from './pages/Pantry';
 import { Recipes } from './pages/Recipes';
+import { Insights } from './pages/Insights';
 
 function Layout() {
   return (
@@ -29,6 +30,7 @@ const router = createBrowserRouter([
       { path: 'pantry', element: <Pantry /> },
       { path: 'recipes', element: <Recipes /> },
       { path: 'recipes/:id', element: <Recipes /> },
+      { path: 'insights', element: <Insights /> },
     ],
   },
 ]);

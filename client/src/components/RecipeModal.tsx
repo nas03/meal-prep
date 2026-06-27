@@ -16,6 +16,10 @@ export interface RecipeFormData {
   carbs: number;
   calories: number;
   tags: string[];
+  servings: number;
+  rating: number | null;
+  notes: string | null;
+  imageUrl: string | null;
   ingredients: Omit<RecipeIngredient, 'id'>[];
 }
 
@@ -32,6 +36,9 @@ export function RecipeModal({ recipe, onClose, onSave }: Props) {
   const [carbs, setCarbs] = useState(String(recipe?.carbs ?? ''));
   const [calories, setCalories] = useState(String(recipe?.calories ?? ''));
   const [tagsStr, setTagsStr] = useState(recipe ? parseTagsStr(recipe.tags).join(', ') : '');
+  const [servings, setServings] = useState(String(recipe?.servings ?? '1'));
+  const [imageUrl, setImageUrl] = useState(recipe?.imageUrl ?? '');
+  const [notes, setNotes] = useState(recipe?.notes ?? '');
   const [ingredients, setIngredients] = useState<Omit<RecipeIngredient, 'id'>[]>(
     recipe?.ingredients.map((i) => ({ name: i.name, quantity: i.quantity, unit: i.unit })) ?? []
   );
@@ -75,6 +82,10 @@ export function RecipeModal({ recipe, onClose, onSave }: Props) {
         carbs: parseFloat(carbs) || 0,
         calories: parseFloat(calories) || 0,
         tags: parseTagsStr(tagsStr),
+        servings: parseInt(servings) || 1,
+        rating: recipe?.rating ?? null,
+        notes: notes.trim() || null,
+        imageUrl: imageUrl.trim() || null,
         ingredients: ingredients.filter((i) => i.name.trim()),
       });
     } catch (e) {
@@ -99,8 +110,8 @@ export function RecipeModal({ recipe, onClose, onSave }: Props) {
         {error && <p className="text-[12px] text-red-500 mb-3">{error}</p>}
 
         <div className="space-y-4">
-          {/* Name + prep time */}
-          <div className="grid grid-cols-[1fr_120px] gap-3">
+          {/* Name + prep time + servings */}
+          <div className="grid grid-cols-[1fr_100px_100px] gap-3">
             <div>
               <label className="text-[11px] font-semibold text-apple-text-secondary uppercase tracking-wider mb-1 block">Name *</label>
               <input ref={nameRef} value={name} onChange={(e) => setName(e.target.value)} className={numInput} placeholder="e.g. Chicken Rice Bowl" />
@@ -109,6 +120,16 @@ export function RecipeModal({ recipe, onClose, onSave }: Props) {
               <label className="text-[11px] font-semibold text-apple-text-secondary uppercase tracking-wider mb-1 block">Prep (min)</label>
               <input value={prepTime} onChange={(e) => setPrepTime(e.target.value)} type="number" min="0" className={numInput} placeholder="30" />
             </div>
+            <div>
+              <label className="text-[11px] font-semibold text-apple-text-secondary uppercase tracking-wider mb-1 block">Servings</label>
+              <input value={servings} onChange={(e) => setServings(e.target.value)} type="number" min="1" className={numInput} placeholder="1" />
+            </div>
+          </div>
+
+          {/* Image URL */}
+          <div>
+            <label className="text-[11px] font-semibold text-apple-text-secondary uppercase tracking-wider mb-1 block">Image URL (optional)</label>
+            <input value={imageUrl} onChange={(e) => setImageUrl(e.target.value)} className={numInput} placeholder="https://…" />
           </div>
 
           {/* Macros */}
@@ -140,6 +161,12 @@ export function RecipeModal({ recipe, onClose, onSave }: Props) {
               className="w-full text-[13px] bg-white/60 border border-white/60 rounded-btn px-3 py-2 focus:outline-none focus:ring-2 focus:ring-apple-blue resize-none"
               placeholder="Step-by-step instructions…"
             />
+          </div>
+
+          {/* Notes */}
+          <div>
+            <label className="text-[11px] font-semibold text-apple-text-secondary uppercase tracking-wider mb-1 block">Personal notes (optional)</label>
+            <input value={notes} onChange={(e) => setNotes(e.target.value)} className={numInput} placeholder="e.g. add chilli, doubles well" />
           </div>
 
           {/* Ingredients */}

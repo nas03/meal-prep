@@ -46,6 +46,13 @@ export function Recipes() {
     if (detail?.id === recipe.id) navigate('/recipes');
   }
 
+  async function handleRate(rating: number) {
+    if (!detail) return;
+    const updated = await api.recipes.update(detail.id, { rating: rating || null });
+    setDetail(updated);
+    setRecipes((prev) => prev.map((r) => (r.id === updated.id ? updated : r)));
+  }
+
   if (loading) {
     return (
       <div className="flex-1 flex items-center justify-center">
@@ -63,6 +70,7 @@ export function Recipes() {
             onBack={() => navigate('/recipes')}
             onEdit={() => setModalRecipe(detail)}
             onDelete={() => handleDelete(detail)}
+            onRate={handleRate}
           />
         </div>
         {modalRecipe !== undefined && (

@@ -5,7 +5,11 @@ import { useTimezone } from '../contexts/TimezoneContext';
 
 interface Props {
   plan: MealPlan;
+  onRefresh?: () => void;
 }
+
+type Slot = 'lunch' | 'dinner';
+type DragSrc = { dayId: number; slot: Slot } | null;
 
 const DAY_NAMES = ['Monday', 'Tuesday', 'Wednesday', 'Thursday', 'Friday', 'Saturday', 'Sunday'];
 
@@ -51,14 +55,50 @@ function getTodayDayNumber(startDate: string | null, timezone: string): number |
   return Math.floor((todayMs - startMs) / (1000 * 60 * 60 * 24)) + 1;
 }
 
-export function MealTablePanel({ plan }: Props) {
+export function MealTablePanel({ plan, onRefresh }: Props) {
   const { timezone } = useTimezone();
   const navigate = useNavigate();
   const [profile, setProfile] = useState<Profile | null>(null);
+  const [dragSrc, setDragSrc] = useState<DragSrc>(null);
+  const [dropTarget, setDropTarget] = useState<string | null>(null);
+  const [toast, setToast] = useState<string | null>(null);
 
   useEffect(() => {
     api.profile.get().then(setProfile).catch(() => { /* optional */ });
   }, []);
+
+  function flash(msg: string) {
+    setToast(msg);
+    setTimeout(() => setToast(null), 3500);
+  }
+
+  // Drag-and-drop reschedule: swap two meal slots, then refresh.
+  async function handleDrop(toDayId: number, toSlot: Slot) {
+    const src = dragSrc;
+    setDragSrc(null);
+    setDropTarget(null);
+    if (!src || (src.dayId === toDayId && src.slot === toSlot)) return;
+    try {
+      await api.mealPlans.swapMeals(plan.id, { fromDayId: src.dayId, fromSlot: src.slot, toDayId, toSlot });
+      onRefresh?.();
+    } catch {
+      flash('Could not move meal');
+    }
+  }
+
+  // Cook: decrement matching pantry stock by the recipe's ingredients.
+  async function handleCook(recipeId: number | null | undefined, mealName: string) {
+    if (!recipeId) { flash('No recipe linked to this meal'); return; }
+    try {
+      const recipe = await api.recipes.get(recipeId);
+      const items = recipe.ingredients.map((i) => ({ name: i.name, quantity: i.quantity, unit: i.unit }));
+      const { updated, skipped } = await api.pantry.consume(items);
+      onRefresh?.();
+      flash(`Cooked ${mealName}: ${updated.length} pantry item(s) updated${skipped.length ? `, ${skipped.length} not in pantry` : ''}`);
+    } catch {
+      flash('Could not update pantry');
+    }
+  }
 
   const todayDayNumber = getTodayDayNumber(plan.startDate, timezone);
   const todayWeek =
@@ -84,7 +124,7 @@ export function MealTablePanel({ plan }: Props) {
   }
 
   return (
-    <div className="flex flex-col h-full">
+    <div className="flex flex-col h-full relative">
       {/* Panel header — glass */}
       <div className="flex items-center justify-between px-5 py-3 border-b border-white/40 bg-white/60 backdrop-blur-xl backdrop-saturate-[1.75] sticky top-0">
         <h2 className="text-[15px] font-semibold text-apple-text-primary tracking-tight">
@@ -148,30 +188,53 @@ export function MealTablePanel({ plan }: Props) {
                   </span>
                 )}
               </div>
-              <div className="px-4 py-3">
-                {day.lunch ? (
-                  <button
-                    onClick={() => handleMealClick(day.lunch?.recipeId)}
-                    className={`text-[13px] text-left ${day.lunch.recipeId ? 'text-apple-blue underline underline-offset-2 hover:text-apple-blue-hover cursor-pointer' : 'text-apple-text-primary cursor-default'}`}
+              {(['lunch', 'dinner'] as Slot[]).map((slot) => {
+                const meal = day[slot];
+                const cellKey = `${day.id}-${slot}`;
+                const isDropTarget = dropTarget === cellKey;
+                return (
+                  <div
+                    key={slot}
+                    onDragOver={(e) => { e.preventDefault(); setDropTarget(cellKey); }}
+                    onDragLeave={() => setDropTarget((t) => (t === cellKey ? null : t))}
+                    onDrop={() => handleDrop(day.id, slot)}
+                    className={`px-4 py-3 group/cell relative transition-colors ${isDropTarget ? 'bg-apple-blue/10 ring-1 ring-inset ring-apple-blue/40' : ''}`}
                   >
-                    {day.lunch.name}
-                  </button>
-                ) : (
-                  <span className="text-[13px] text-apple-text-secondary">—</span>
-                )}
-              </div>
-              <div className="px-4 py-3">
-                {day.dinner ? (
-                  <button
-                    onClick={() => handleMealClick(day.dinner?.recipeId)}
-                    className={`text-[13px] text-left ${day.dinner.recipeId ? 'text-apple-blue underline underline-offset-2 hover:text-apple-blue-hover cursor-pointer' : 'text-apple-text-primary cursor-default'}`}
-                  >
-                    {day.dinner.name}
-                  </button>
-                ) : (
-                  <span className="text-[13px] text-apple-text-secondary">—</span>
-                )}
-              </div>
+                    {meal ? (
+                      <div
+                        draggable
+                        onDragStart={() => setDragSrc({ dayId: day.id, slot })}
+                        onDragEnd={() => { setDragSrc(null); setDropTarget(null); }}
+                        className="flex items-center gap-1.5 cursor-grab active:cursor-grabbing"
+                      >
+                        <svg width="11" height="11" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" className="text-apple-text-secondary/30 group-hover/cell:text-apple-text-secondary/60 flex-shrink-0">
+                          <circle cx="9" cy="6" r="1" /><circle cx="9" cy="12" r="1" /><circle cx="9" cy="18" r="1" />
+                          <circle cx="15" cy="6" r="1" /><circle cx="15" cy="12" r="1" /><circle cx="15" cy="18" r="1" />
+                        </svg>
+                        <button
+                          onClick={() => handleMealClick(meal.recipeId)}
+                          className={`text-[13px] text-left ${meal.recipeId ? 'text-apple-blue underline underline-offset-2 hover:text-apple-blue-hover cursor-pointer' : 'text-apple-text-primary cursor-default'}`}
+                        >
+                          {meal.name}
+                        </button>
+                        {meal.recipeId && (
+                          <button
+                            onClick={() => handleCook(meal.recipeId, meal.name)}
+                            title="Mark cooked — decrement pantry"
+                            className="ml-auto opacity-0 group-hover/cell:opacity-100 transition-opacity text-apple-text-secondary hover:text-green-600 flex-shrink-0"
+                          >
+                            <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round">
+                              <path d="M12 2a7 7 0 00-7 7c0 2 1 3 1 5h12c0-2 1-3 1-5a7 7 0 00-7-7z" /><line x1="6" y1="18" x2="18" y2="18" /><line x1="7" y1="22" x2="17" y2="22" />
+                            </svg>
+                          </button>
+                        )}
+                      </div>
+                    ) : (
+                      <span className="text-[13px] text-apple-text-secondary">—</span>
+                    )}
+                  </div>
+                );
+              })}
               <div className="px-4 py-3 self-center text-right pr-5">
                 {totalCal > 0 ? (
                   <span className={`text-[12px] font-medium tabular-nums ${isToday ? 'text-apple-blue' : 'text-apple-text-secondary'}`}>
@@ -186,8 +249,62 @@ export function MealTablePanel({ plan }: Props) {
         })}
       </div>
 
+      {/* Today's habit checklist */}
+      <HabitChecklist />
+
       {/* Weekly nutrition summary — daily averages vs targets */}
       <NutritionSummary days={daysInWeek} profile={profile} />
+
+      {/* Toast */}
+      {toast && (
+        <div className="absolute bottom-4 left-1/2 -translate-x-1/2 z-20 bg-apple-text-primary/90 text-white text-[12px] px-4 py-2 rounded-pill shadow-glass-lg backdrop-blur-sm">
+          {toast}
+        </div>
+      )}
+    </div>
+  );
+}
+
+// Per-day habit checklist (water, oats, etc.), persisted in localStorage keyed by date.
+const DEFAULT_HABITS = ['💧 Water 2.5L', '🥣 Oats + banana', '🥩 Protein each meal'];
+
+function HabitChecklist() {
+  const todayKey = new Date().toLocaleDateString('en-CA'); // YYYY-MM-DD
+  const storageKey = `meal-prep-habits-${todayKey}`;
+  const [done, setDone] = useState<Record<string, boolean>>(() => {
+    try { return JSON.parse(localStorage.getItem(storageKey) ?? '{}'); } catch { return {}; }
+  });
+
+  function toggle(habit: string) {
+    setDone((prev) => {
+      const next = { ...prev, [habit]: !prev[habit] };
+      localStorage.setItem(storageKey, JSON.stringify(next));
+      return next;
+    });
+  }
+
+  return (
+    <div className="border-t border-white/40 bg-white/45 backdrop-blur-xl px-5 py-2.5 flex items-center gap-2 flex-wrap">
+      <span className="text-[11px] font-semibold uppercase tracking-wider text-apple-text-secondary mr-1">Today's habits</span>
+      {DEFAULT_HABITS.map((habit) => {
+        const isDone = !!done[habit];
+        return (
+          <button
+            key={habit}
+            onClick={() => toggle(habit)}
+            className={`flex items-center gap-1.5 text-[12px] px-2.5 py-1 rounded-pill border transition-all ${
+              isDone
+                ? 'bg-green-500 text-white border-green-500 shadow-[0_2px_6px_rgba(34,197,94,0.35)]'
+                : 'border-white/50 bg-white/50 text-apple-text-secondary hover:border-apple-blue'
+            }`}
+          >
+            {isDone && (
+              <svg width="11" height="11" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="3" strokeLinecap="round" strokeLinejoin="round"><polyline points="20 6 9 17 4 12" /></svg>
+            )}
+            {habit}
+          </button>
+        );
+      })}
     </div>
   );
 }

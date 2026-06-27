@@ -29,6 +29,7 @@ A local, single-user web app for generating and managing weekly meal prep plans.
 - **Active / History tabs** — switch between the active plan and archived plans. Switching tabs moves the selection to a plan belonging to that tab.
 - **Plan selector dropdown** — pick any plan within the current tab (labelled by date, weeks, budget).
 - **Start date** (active plans) — set the plan's start date; drives the "today" highlight and auto-navigates to the current week on load.
+- **Export (.ics)** (active plans) — download the plan's meals as an all-day calendar feed anchored on the start date.
 - **Archive** (active plans) — move the plan to history.
 - **Restore as active** (history plans) — make a history plan active; the currently-active plan is swapped back to history (only one active plan at a time).
 - **Delete** (history plans) — permanently delete an archived plan.
@@ -46,7 +47,10 @@ A local, single-user web app for generating and managing weekly meal prep plans.
 - **kcal column** shows the day's total calories (lunch + dinner).
 - **Today's row is highlighted** (timezone-aware) with a "Today" badge, when the plan's start date is set.
 - Each meal is a **clickable link** to its recipe (Screen 3).
+- **Drag-and-drop reschedule** — drag a meal onto any other lunch/dinner slot to swap the two (persisted server-side).
+- **Cook** — a per-meal action that decrements matching pantry stock by the recipe's ingredients (auto-decrement); reports how many items were updated.
 - **Weekly nutrition summary** — a footer showing the week's daily-average calories, protein, fiber, and carbs against the dietary-profile targets, each with a progress bar (green when the target is met).
+- **Today's habit checklist** — a per-day strip (water, oats, protein) toggled and persisted in `localStorage` keyed by date.
 
 ---
 
@@ -78,19 +82,35 @@ PantryItem {
 **Purpose:** Browse, view, and fully manage recipes.
 
 **Features:**
-- **Card grid** — recipe name, calories, protein, prep time, and tags.
+- **Card grid** — recipe name, calories, protein, prep time, tags, optional **photo** thumbnail, and a **rating** badge.
 - **Detail view** (also reached by clicking a meal in Screen 1):
+  - Optional **photo** header
+  - **Interactive star rating** (click to set, click again to clear; persisted)
+  - **Servings scaler** — a stepper that scales all ingredient quantities live off the recipe's base servings
   - Ingredients with quantities
   - Step-by-step instructions
   - Nutritional summary (protein, fiber, carbs, calories — approximate)
+  - **Personal notes** callout
   - Prep time and tags (e.g. high-protein, high-fiber, budget, quick)
-- **Full CRUD** — create, edit, and delete recipes manually via a recipe modal (name, prep time, macros, tags, instructions, dynamic ingredient list). Deleting a recipe unlinks it from any meals first.
+- **Full CRUD** — create, edit, and delete recipes manually via a recipe modal (name, prep time, servings, macros, tags, image URL, notes, instructions, dynamic ingredient list). Deleting a recipe unlinks it from any meals first.
 
 **Data model:**
 ```
-Recipe { id, name, prepTime, instructions, tags, protein, fiber, carbs, calories }
+Recipe { id, name, prepTime, instructions, tags, protein, fiber, carbs, calories,
+         servings, rating, notes, imageUrl }
 RecipeIngredient { id, recipeId, name, quantity, unit }
 ```
+
+---
+
+### Screen 4 — Insights
+
+**Purpose:** Cost analytics across all plans (active + history).
+
+**Features:**
+- **Summary cards** — plans tracked, average estimated spend per plan, average actual spend per plan.
+- **Per-plan breakdown** — Budget vs Estimated (sum of grocery prices) vs Actual, shown as comparison bars. Estimated turns orange when it exceeds budget.
+- **Editable actual spend** — click to enter what was actually spent on each plan (persisted via `PATCH /api/meal-plans/:id`).
 
 ---
 
@@ -114,7 +134,7 @@ Claude Desktop talks to a dedicated stdio MCP server (`mcp-server/`) that bridge
 | `get_recipes` | List all saved recipes. |
 | `get_profile` | Fetch the dietary profile (daily targets + preferences + allergies) to tailor generated content. |
 | `push_meal_plan` | Push a fully-formed meal plan JSON (grocery list + recipes + days) into the app. Does **not** archive the current plan. |
-| `generate_meal_plan` | AI-generate a complete plan from `budget`, `weeks`, and `pantryItems`, archive the current active plan, and push the new one. Automatically folds in the saved dietary profile (targets, preferences, allergies). |
+| `generate_meal_plan` | AI-generate a complete plan from `budget`, `weeks`, and `pantryItems`, archive the current active plan, and push the new one. Automatically folds in the saved dietary profile (targets, preferences, allergies) and **prioritises using up partially-used pantry items** (leftover-aware) to reduce waste. |
 | `generate_recipe` | AI-generate a single recipe from a natural-language description and save it. |
 | `edit_recipe` | Edit an existing recipe by id (partial fields; ingredients are a full replacement when provided). |
 
@@ -125,11 +145,13 @@ Claude Desktop talks to a dedicated stdio MCP server (`mcp-server/`) that bridge
 | `POST /api/meal-plan` | Create a plan from a full plan payload (used by `push_meal_plan` / `generate_meal_plan`). |
 | `GET /api/meal-plans?history=<bool>` | List active or archived plans. |
 | `GET /api/meal-plans/:id` | Full plan with days + groceries. |
-| `PATCH /api/meal-plans/:id` | Update budget / weeks / stores / startDate. |
+| `PATCH /api/meal-plans/:id` | Update budget / weeks / stores / startDate / actualSpend. |
 | `POST /api/meal-plans/:id/archive` · `/restore` | Move a plan to / from history. |
+| `POST /api/meal-plans/:id/swap-meals` | Swap two meal slots (drag-and-drop reschedule). |
 | `DELETE /api/meal-plans/:id` | Permanently delete a plan. |
 | `POST·PUT·DELETE /api/meal-plans/:id/groceries[/:itemId]` | Grocery item CRUD (incl. `quantity`, `pantryItemId`). |
 | `GET·POST·PUT·DELETE /api/pantry[/:id]` | Pantry CRUD (idempotent delete). |
+| `POST /api/pantry/consume` | Decrement pantry stock by a list of ingredients (used by "Cook"). |
 | `GET·POST·PUT·DELETE /api/recipes[/:id]` | Recipe CRUD. |
 | `GET·PUT /api/profile` | Read / upsert the single dietary profile. |
 
@@ -154,15 +176,16 @@ Claude Desktop talks to a dedicated stdio MCP server (`mcp-server/`) that bridge
 
 ```prisma
 model MealPlan {
-  id        Int           @id @default(autoincrement())
-  budget    Float
-  weeks     Int
-  stores    String
-  startDate DateTime?
-  isHistory Boolean       @default(false)
-  createdAt DateTime      @default(now())
-  days      Day[]
-  groceries GroceryItem[]
+  id          Int           @id @default(autoincrement())
+  budget      Float
+  weeks       Int
+  stores      String
+  startDate   DateTime?
+  isHistory   Boolean       @default(false)
+  actualSpend Float?        // user-entered actual spend, for cost analytics
+  createdAt   DateTime      @default(now())
+  days        Day[]
+  groceries   GroceryItem[]
 }
 
 model Day {
@@ -181,6 +204,10 @@ model Recipe {
   prepTime Int; instructions String
   protein Float; fiber Float; carbs Float; calories Float
   tags String
+  servings Int @default(1)   // base servings for the ingredient scaler
+  rating Int?                // 1–5 stars
+  notes String?              // personal notes
+  imageUrl String?           // optional photo
   ingredients RecipeIngredient[]
 }
 
@@ -222,25 +249,31 @@ model Profile {                // single row, id always = 1
 
 ---
 
-## Recommended Future Features
+## Feature History
 
-Prioritised ideas, grouped by theme. Each notes the rough value and effort.
+All recommended features have been implemented.
 
-### ✅ Implemented (high value, low effort)
+### ✅ High value, low effort
 - ~~Expiring-soon alerts~~ — pantry expiry badges, "Expiring soon" filter, soonest-first sort.
 - ~~Persistent dietary profile~~ — DB-backed targets/preferences/allergies, used by `generate_meal_plan`.
 - ~~Printable / shareable grocery list~~ — clean print view grouped by store.
 - ~~Weekly nutrition summary~~ — daily-average macros vs targets with progress bars.
 
-### High value, medium effort
-1. **Leftover-aware generation.** Feed the pantry `leftover` amounts to Claude so it plans around what's actually left (e.g. "use the 0.5kg chicken first"), reducing waste. The data already exists; it just needs to flow into the generation prompt. *(Effort: M)*
-2. **Cook & auto-decrement pantry.** Mark a meal "cooked" to decrement the relevant pantry quantities/leftovers automatically, keeping the pantry honest over the week. *(Effort: M)*
-3. **Cost analytics.** Track estimated vs actual spend, per-item price history across plans, and budget trends over time. *(Effort: M)*
-4. **Drag-and-drop meal rescheduling.** Rearrange lunches/dinners between days without regenerating the whole plan. *(Effort: M)*
+### ✅ High value, medium effort
+- ~~Leftover-aware generation~~ — `generate_meal_plan` surfaces partially-used pantry items and instructs Claude to use them up first.
+- ~~Cook & auto-decrement pantry~~ — per-meal "Cook" action decrements matching pantry stock via `POST /api/pantry/consume`.
+- ~~Cost analytics~~ — the Insights screen: budget vs estimated vs (editable) actual spend, with averages.
+- ~~Drag-and-drop meal rescheduling~~ — drag meals between slots; swap persisted via `POST /api/meal-plans/:id/swap-meals`.
 
-### Nice-to-have / polish
-5. **Recipe servings & scaling.** Scale a recipe's ingredients by number of servings/people. *(Effort: S–M)*
-6. **Recipe ratings & notes.** Rate recipes you liked and jot personal tweaks; feed favourites into future generations. *(Effort: S)*
-7. **Calendar export (.ics).** Export the meal plan as calendar events so meals show up alongside the day's schedule. *(Effort: M)*
-8. **Recipe photos.** Optional image per recipe for a richer card grid. *(Effort: M)*
-9. **Hydration / habit checklist.** The source meal plan emphasised daily water + oats; a simple per-day checklist would close that loop. *(Effort: S)*
+### ✅ Nice-to-have / polish
+- ~~Recipe servings & scaling~~ — live ingredient scaler on the recipe detail view.
+- ~~Recipe ratings & notes~~ — interactive star rating and a personal-notes field.
+- ~~Calendar export (.ics)~~ — "Export" downloads the plan's meals as all-day calendar events.
+- ~~Recipe photos~~ — optional `imageUrl` shown on cards and detail.
+- ~~Hydration / habit checklist~~ — per-day habit strip persisted in `localStorage`.
+
+### Possible next steps (not yet built)
+- **Auto-tag high-protein / high-fiber recipes** from macros instead of manual tags.
+- **Per-item price history** charts (the Insights screen currently tracks plan-level spend).
+- **Recipe import** from a URL or photo via Claude.
+- **Multi-week shopping** — split the grocery list by week to shop incrementally.

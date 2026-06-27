@@ -50,9 +50,26 @@ export function RecipeCard({ recipe, onClick, onEdit, onDelete }: Props) {
         </div>
       )}
 
-      <h3 className="text-[15px] font-semibold text-apple-text-primary mb-3 tracking-tight group-hover:text-apple-blue transition-colors pr-12">
-        {recipe.name}
-      </h3>
+      {recipe.imageUrl && (
+        <img
+          src={recipe.imageUrl}
+          alt=""
+          className="w-full h-28 object-cover rounded-btn mb-3 -mt-1"
+          onError={(e) => { (e.target as HTMLImageElement).style.display = 'none'; }}
+        />
+      )}
+
+      <div className="flex items-start justify-between gap-2 mb-3 pr-12">
+        <h3 className="text-[15px] font-semibold text-apple-text-primary tracking-tight group-hover:text-apple-blue transition-colors">
+          {recipe.name}
+        </h3>
+        {recipe.rating ? (
+          <span className="flex-shrink-0 flex items-center gap-0.5 text-[12px] font-medium text-apple-text-secondary">
+            <svg width="13" height="13" viewBox="0 0 24 24" fill="#f5a623" stroke="#f5a623" strokeWidth="1.5"><polygon points="12 2 15.09 8.26 22 9.27 17 14.14 18.18 21.02 12 17.77 5.82 21.02 7 14.14 2 9.27 8.91 8.26 12 2" /></svg>
+            {recipe.rating}
+          </span>
+        ) : null}
+      </div>
       <div className="flex gap-1.5 flex-wrap mb-4">
         {tags.map((tag) => (
           <span

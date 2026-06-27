@@ -129,6 +129,42 @@ export function MealPlan() {
     await loadSummaries();
   }
 
+  // Export the plan's meals as an .ics calendar (all-day events anchored on start date).
+  function handleExportICS() {
+    if (!plan) return;
+    if (!plan.startDate) { alert('Set a start date first to anchor the calendar.'); return; }
+    const start = new Date(plan.startDate);
+    const pad = (n: number) => String(n).padStart(2, '0');
+    const icsDate = (d: Date) => `${d.getFullYear()}${pad(d.getMonth() + 1)}${pad(d.getDate())}`;
+    const esc = (s: string) => s.replace(/[\\;,]/g, (c) => '\\' + c).replace(/\n/g, '\\n');
+
+    const lines = ['BEGIN:VCALENDAR', 'VERSION:2.0', 'PRODID:-//MealPrep//EN', 'CALSCALE:GREGORIAN'];
+    for (const day of plan.days) {
+      const d = new Date(start);
+      d.setDate(start.getDate() + (day.dayNumber - 1));
+      const dateStr = icsDate(d);
+      for (const [slot, meal] of [['Lunch', day.lunch], ['Dinner', day.dinner]] as const) {
+        if (!meal) continue;
+        lines.push(
+          'BEGIN:VEVENT',
+          `UID:plan${plan.id}-d${day.dayNumber}-${slot.toLowerCase()}@mealprep`,
+          `DTSTART;VALUE=DATE:${dateStr}`,
+          `SUMMARY:${esc(`${slot}: ${meal.name}`)}`,
+          'END:VEVENT'
+        );
+      }
+    }
+    lines.push('END:VCALENDAR');
+
+    const blob = new Blob([lines.join('\r\n')], { type: 'text/calendar' });
+    const url = URL.createObjectURL(blob);
+    const a = document.createElement('a');
+    a.href = url;
+    a.download = `meal-plan-${plan.id}.ics`;
+    a.click();
+    URL.revokeObjectURL(url);
+  }
+
   const currentSummaries = tab === 'active' ? summaries : historySummaries;
 
   const startDateValue = plan?.startDate
@@ -207,15 +243,27 @@ export function MealPlan() {
           </div>
         )}
 
-        {/* Archive button for active plan */}
+        {/* Export + Archive buttons for active plan */}
         {plan && tab === 'active' && (
-          <button
-            onClick={handleArchive}
-            title="Move to history"
-            className="ml-auto flex items-center gap-1.5 text-[12px] text-apple-text-secondary hover:text-apple-text-primary px-2 py-1 rounded-btn hover:bg-white/50 transition-all"
-          >
-            <HistoryIcon /> Archive
-          </button>
+          <div className="ml-auto flex items-center gap-1">
+            <button
+              onClick={handleExportICS}
+              title="Export meals to calendar (.ics)"
+              className="flex items-center gap-1.5 text-[12px] text-apple-text-secondary hover:text-apple-text-primary px-2 py-1 rounded-btn hover:bg-white/50 transition-all"
+            >
+              <svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round">
+                <rect x="3" y="4" width="18" height="18" rx="2" /><line x1="16" y1="2" x2="16" y2="6" /><line x1="8" y1="2" x2="8" y2="6" /><line x1="3" y1="10" x2="21" y2="10" />
+              </svg>
+              Export
+            </button>
+            <button
+              onClick={handleArchive}
+              title="Move to history"
+              className="flex items-center gap-1.5 text-[12px] text-apple-text-secondary hover:text-apple-text-primary px-2 py-1 rounded-btn hover:bg-white/50 transition-all"
+            >
+              <HistoryIcon /> Archive
+            </button>
+          </div>
         )}
 
         {/* Restore / Delete buttons for history plan */}
@@ -251,7 +299,7 @@ export function MealPlan() {
             <GroceryPanel plan={plan} onRefresh={refreshPlan} />
           </div>
           <div className="flex-1 overflow-hidden flex flex-col bg-white/40 backdrop-blur-xl">
-            <MealTablePanel plan={plan} />
+            <MealTablePanel plan={plan} onRefresh={refreshPlan} />
           </div>
         </div>
       ) : (

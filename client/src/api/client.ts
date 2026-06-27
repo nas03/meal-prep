@@ -42,6 +42,7 @@ export interface MealPlan {
   stores: string;
   startDate: string | null;
   isHistory: boolean;
+  actualSpend: number | null;
   createdAt: string;
   days: Day[];
   groceries: GroceryItem[];
@@ -54,6 +55,7 @@ export interface MealPlanSummary {
   stores: string;
   startDate: string | null;
   isHistory: boolean;
+  actualSpend: number | null;
   createdAt: string;
 }
 
@@ -67,6 +69,10 @@ export interface Recipe {
   carbs: number;
   calories: number;
   tags: string;
+  servings: number;
+  rating: number | null;
+  notes: string | null;
+  imageUrl: string | null;
   ingredients: RecipeIngredient[];
 }
 
@@ -133,11 +139,13 @@ export const api = {
     list: () => get<MealPlanSummary[]>('/meal-plans'),
     listHistory: () => get<MealPlanSummary[]>('/meal-plans?history=true'),
     get: (id: number) => get<MealPlan>(`/meal-plans/${id}`),
-    update: (id: number, data: Partial<{ budget: number; weeks: number; stores: string; startDate: string | null }>) =>
+    update: (id: number, data: Partial<{ budget: number; weeks: number; stores: string; startDate: string | null; actualSpend: number | null }>) =>
       patch<MealPlanSummary>(`/meal-plans/${id}`, data),
     archive: (id: number) => post<MealPlanSummary>(`/meal-plans/${id}/archive`, {}),
     restore: (id: number) => post<MealPlanSummary>(`/meal-plans/${id}/restore`, {}),
     delete: (id: number) => del(`/meal-plans/${id}`),
+    swapMeals: (planId: number, data: { fromDayId: number; fromSlot: 'lunch' | 'dinner'; toDayId: number; toSlot: 'lunch' | 'dinner' }) =>
+      post<void>(`/meal-plans/${planId}/swap-meals`, data),
     addGrocery: (planId: number, data: { name: string; store: string; quantity?: string; estimatedPrice: number }) =>
       post<GroceryItem>(`/meal-plans/${planId}/groceries`, data),
     updateGrocery: (planId: number, itemId: number, data: Partial<{ name: string; store: string; quantity: string | null; estimatedPrice: number; pantryItemId: number | null }>) =>
@@ -150,6 +158,8 @@ export const api = {
     create: (data: Omit<PantryItem, 'id' | 'updatedAt'>) => post<PantryItem>('/pantry', data),
     update: (id: number, data: Partial<PantryItem>) => put<PantryItem>(`/pantry/${id}`, data),
     delete: (id: number) => del(`/pantry/${id}`),
+    consume: (items: Array<{ name: string; quantity: number; unit: string }>) =>
+      post<{ updated: string[]; skipped: string[] }>('/pantry/consume', { items }),
   },
   profile: {
     get: () => get<Profile>('/profile'),

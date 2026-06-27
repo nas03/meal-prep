@@ -28,7 +28,7 @@ interface RecipeInput {
   tags: string[];
 }
 
-const PLAN_SELECT = { id: true, budget: true, weeks: true, stores: true, startDate: true, isHistory: true, createdAt: true } as const;
+const PLAN_SELECT = { id: true, budget: true, weeks: true, stores: true, startDate: true, isHistory: true, actualSpend: true, createdAt: true } as const;
 
 // POST /meal-plan — create a new plan (used by MCP push_meal_plan / generate_meal_plan)
 router.post('/meal-plan', async (req: Request, res: Response) => {
@@ -101,8 +101,8 @@ router.post('/meal-plan', async (req: Request, res: Response) => {
 // PATCH /meal-plans/:id — update budget/weeks/stores/startDate
 router.patch('/meal-plans/:id', async (req: Request, res: Response) => {
   const id = parseInt(req.params.id, 10);
-  const { budget, weeks, stores, startDate } = req.body;
-  if (budget === undefined && weeks === undefined && stores === undefined && startDate === undefined) {
+  const { budget, weeks, stores, startDate, actualSpend } = req.body;
+  if (budget === undefined && weeks === undefined && stores === undefined && startDate === undefined && actualSpend === undefined) {
     res.status(400).json({ error: 'At least one field is required' });
     return;
   }
@@ -113,10 +113,41 @@ router.patch('/meal-plans/:id', async (req: Request, res: Response) => {
       ...(weeks !== undefined && { weeks }),
       ...(stores !== undefined && { stores: Array.isArray(stores) ? stores.join(',') : stores }),
       ...(startDate !== undefined && { startDate: startDate ? new Date(startDate) : null }),
+      ...(actualSpend !== undefined && { actualSpend: actualSpend ?? null }),
     },
     select: PLAN_SELECT,
   });
   res.json(plan);
+});
+
+// POST /meal-plans/:id/swap-meals — swap two meal slots (drag-and-drop reschedule)
+// Body: { fromDayId, fromSlot: 'lunch'|'dinner', toDayId, toSlot: 'lunch'|'dinner' }
+router.post('/meal-plans/:id/swap-meals', async (req: Request, res: Response) => {
+  const { fromDayId, fromSlot, toDayId, toSlot } = req.body as {
+    fromDayId: number; fromSlot: 'lunch' | 'dinner'; toDayId: number; toSlot: 'lunch' | 'dinner';
+  };
+  const slotData = (s: 'lunch' | 'dinner', mealId: number | null) =>
+    s === 'lunch' ? { lunchId: mealId } : { dinnerId: mealId };
+
+  await prisma.$transaction(async (tx) => {
+    const [fromDay, toDay] = await Promise.all([
+      tx.day.findUnique({ where: { id: fromDayId } }),
+      tx.day.findUnique({ where: { id: toDayId } }),
+    ]);
+    if (!fromDay || !toDay) throw new Error('Day not found');
+
+    const fromMealId = fromSlot === 'lunch' ? fromDay.lunchId : fromDay.dinnerId;
+    const toMealId = toSlot === 'lunch' ? toDay.lunchId : toDay.dinnerId;
+    if (fromDayId === toDayId && fromSlot === toSlot) return; // no-op
+
+    // Clear both slots first so the unique constraint on lunchId/dinnerId can't collide mid-swap.
+    await tx.day.update({ where: { id: fromDayId }, data: slotData(fromSlot, null) });
+    await tx.day.update({ where: { id: toDayId }, data: slotData(toSlot, null) });
+    await tx.day.update({ where: { id: toDayId }, data: slotData(toSlot, fromMealId) });
+    await tx.day.update({ where: { id: fromDayId }, data: slotData(fromSlot, toMealId) });
+  });
+
+  res.status(204).send();
 });
 
 // POST /meal-plans/:id/archive — move a plan to history

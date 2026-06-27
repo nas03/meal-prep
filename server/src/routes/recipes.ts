@@ -19,7 +19,7 @@ router.get('/:id', async (req: Request, res: Response) => {
 });
 
 router.post('/', async (req: Request, res: Response) => {
-  const { name, prepTime, instructions, protein, fiber, carbs, calories, tags, ingredients } = req.body;
+  const { name, prepTime, instructions, protein, fiber, carbs, calories, tags, servings, rating, notes, imageUrl, ingredients } = req.body;
   if (!name || !instructions) {
     res.status(400).json({ error: 'name and instructions are required' });
     return;
@@ -34,6 +34,10 @@ router.post('/', async (req: Request, res: Response) => {
       carbs: carbs ?? 0,
       calories: calories ?? 0,
       tags: Array.isArray(tags) ? tags.join(',') : (tags ?? ''),
+      servings: servings ?? 1,
+      rating: rating ?? null,
+      notes: notes ?? null,
+      imageUrl: imageUrl ?? null,
       ingredients: {
         create: (ingredients ?? []).map((ing: { name: string; quantity: number; unit: string }) => ({
           name: ing.name, quantity: ing.quantity, unit: ing.unit,
@@ -47,7 +51,7 @@ router.post('/', async (req: Request, res: Response) => {
 
 router.put('/:id', async (req: Request, res: Response) => {
   const id = parseInt(req.params.id, 10);
-  const { name, prepTime, instructions, protein, fiber, carbs, calories, tags, ingredients } = req.body;
+  const { name, prepTime, instructions, protein, fiber, carbs, calories, tags, servings, rating, notes, imageUrl, ingredients } = req.body;
 
   const recipe = await prisma.$transaction(async (tx) => {
     await tx.recipe.update({
@@ -61,6 +65,10 @@ router.put('/:id', async (req: Request, res: Response) => {
         ...(carbs !== undefined && { carbs }),
         ...(calories !== undefined && { calories }),
         ...(tags !== undefined && { tags: Array.isArray(tags) ? tags.join(',') : tags }),
+        ...(servings !== undefined && { servings }),
+        ...(rating !== undefined && { rating: rating ?? null }),
+        ...(notes !== undefined && { notes: notes ?? null }),
+        ...(imageUrl !== undefined && { imageUrl: imageUrl ?? null }),
       },
     });
 

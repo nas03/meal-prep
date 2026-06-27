@@ -249,6 +249,13 @@ server.setRequestHandler(CallToolRequestSchema, async (request) => {
     const allPrefs = [preferences, profile?.preferences].filter(Boolean).join('; ') || 'none';
     const allergies = profile?.allergies || 'none';
 
+    // Leftover-aware: surface pantry items that are partially used so the plan
+    // prioritises using them up first (reduces waste).
+    const pantry = await appFetch('/pantry').catch(() => []) as Array<{ name: string; leftover?: string | null }>;
+    const leftovers = pantry
+      .filter((p) => p.leftover)
+      .map((p) => `${p.name} (${p.leftover} left)`);
+
     // 3. Generate via Claude
     const client = new Anthropic();
     const days = weeks * 7;
@@ -257,6 +264,7 @@ server.setRequestHandler(CallToolRequestSchema, async (request) => {
 - Total grocery budget: $${budget} AUD
 - Preferred stores: ${stores.join(', ')}
 - Already in pantry (exclude from grocery list): ${pantryNames.length ? pantryNames.join(', ') : 'nothing'}
+- Partially-used pantry items to USE UP FIRST (reduce waste): ${leftovers.length ? leftovers.join(', ') : 'none'}
 - Dietary preferences: ${allPrefs}
 - Allergies / must avoid: ${allergies}
 - Daily nutrition targets (lunch + dinner should help reach these): ${targets.length ? targets.join(', ') : 'none specified'}
@@ -265,6 +273,7 @@ Rules:
 - Each day has lunch and dinner
 - Repeat meals across days to be efficient (meal prep style)
 - Use 4–8 distinct recipes total
+- Prioritise recipes that use up the partially-used pantry items listed above before they spoil
 - Each recipe must include realistic macros (protein, fiber, carbs, calories per serving)
 - Grocery list should cover ingredients NOT already in pantry
 - Prices should be realistic for Australian supermarkets
