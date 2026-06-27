@@ -1,6 +1,6 @@
 import { useEffect, useState } from 'react';
 import { useNavigate } from 'react-router-dom';
-import { MealPlan } from '../api/client';
+import { api, MealPlan, Profile, Day } from '../api/client';
 import { useTimezone } from '../contexts/TimezoneContext';
 
 interface Props {
@@ -8,6 +8,14 @@ interface Props {
 }
 
 const DAY_NAMES = ['Monday', 'Tuesday', 'Wednesday', 'Thursday', 'Friday', 'Saturday', 'Sunday'];
+
+// Sum a macro across a set of days (lunch + dinner recipes).
+function sumMacro(days: Day[], macro: 'calories' | 'protein' | 'fiber' | 'carbs'): number {
+  return days.reduce(
+    (sum, d) => sum + (d.lunch?.recipe?.[macro] ?? 0) + (d.dinner?.recipe?.[macro] ?? 0),
+    0
+  );
+}
 
 function ChevronLeft() {
   return (
@@ -46,6 +54,11 @@ function getTodayDayNumber(startDate: string | null, timezone: string): number |
 export function MealTablePanel({ plan }: Props) {
   const { timezone } = useTimezone();
   const navigate = useNavigate();
+  const [profile, setProfile] = useState<Profile | null>(null);
+
+  useEffect(() => {
+    api.profile.get().then(setProfile).catch(() => { /* optional */ });
+  }, []);
 
   const todayDayNumber = getTodayDayNumber(plan.startDate, timezone);
   const todayWeek =
@@ -168,6 +181,60 @@ export function MealTablePanel({ plan }: Props) {
                   <span className="text-[12px] text-apple-text-secondary/40">—</span>
                 )}
               </div>
+            </div>
+          );
+        })}
+      </div>
+
+      {/* Weekly nutrition summary — daily averages vs targets */}
+      <NutritionSummary days={daysInWeek} profile={profile} />
+    </div>
+  );
+}
+
+function NutritionSummary({ days, profile }: { days: Day[]; profile: Profile | null }) {
+  if (days.length === 0) return null;
+
+  const macros: Array<{ key: 'calories' | 'protein' | 'fiber' | 'carbs'; label: string; unit: string; target: number | null | undefined }> = [
+    { key: 'calories', label: 'Calories', unit: 'kcal', target: profile?.dailyCalories },
+    { key: 'protein', label: 'Protein', unit: 'g', target: profile?.dailyProtein },
+    { key: 'fiber', label: 'Fiber', unit: 'g', target: profile?.dailyFiber },
+    { key: 'carbs', label: 'Carbs', unit: 'g', target: profile?.dailyCarbs },
+  ];
+
+  return (
+    <div className="border-t border-white/40 bg-white/55 backdrop-blur-xl backdrop-saturate-[1.75] px-5 py-3">
+      <div className="flex items-center justify-between mb-2">
+        <span className="text-[11px] font-semibold uppercase tracking-wider text-apple-text-secondary">Daily average · this week</span>
+        {!profile?.dailyCalories && !profile?.dailyProtein && !profile?.dailyFiber && !profile?.dailyCarbs && (
+          <span className="text-[11px] text-apple-text-secondary/70">Set targets in Settings → Dietary Profile</span>
+        )}
+      </div>
+      <div className="grid grid-cols-4 gap-3">
+        {macros.map((m) => {
+          const avg = Math.round(sumMacro(days, m.key) / days.length);
+          const target = m.target ?? null;
+          const pct = target ? Math.min(100, Math.round((avg / target) * 100)) : null;
+          const met = target != null && avg >= target;
+          return (
+            <div key={m.key} className="rounded-btn bg-white/50 border border-white/50 px-3 py-2">
+              <div className="text-[11px] text-apple-text-secondary">{m.label}</div>
+              <div className="flex items-baseline gap-1">
+                <span className={`text-[15px] font-semibold tabular-nums ${met ? 'text-green-600' : 'text-apple-text-primary'}`}>
+                  {avg.toLocaleString()}
+                </span>
+                <span className="text-[11px] text-apple-text-secondary">
+                  {target != null ? `/ ${target.toLocaleString()} ${m.unit}` : m.unit}
+                </span>
+              </div>
+              {pct != null && (
+                <div className="mt-1.5 h-1.5 rounded-full bg-black/8 overflow-hidden">
+                  <div
+                    className={`h-full rounded-full transition-all ${met ? 'bg-green-500' : 'bg-apple-blue'}`}
+                    style={{ width: `${pct}%` }}
+                  />
+                </div>
+              )}
             </div>
           );
         })}

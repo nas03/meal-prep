@@ -1,6 +1,6 @@
 import { useEffect, useMemo, useState } from 'react';
 import { api, MealPlanSummary, PantryItem } from '../api/client';
-import { PantryTable } from '../components/PantryTable';
+import { PantryTable, daysUntil, EXPIRY_SOON_DAYS } from '../components/PantryTable';
 import { PantryModal } from '../components/PantryModal';
 
 const CATEGORIES = ['All', 'Staples', 'Spices', 'Proteins', 'Vegetables', 'Dairy', 'Canned goods', 'Other'];
@@ -15,19 +15,36 @@ export function Pantry() {
   const [movedCount, setMovedCount] = useState(0);
   const [selectedIds, setSelectedIds] = useState<Set<number>>(new Set());
   const [deleting, setDeleting] = useState(false);
+  const [expiringOnly, setExpiringOnly] = useState(false);
 
   useEffect(() => {
     api.pantry.list().then(setItems).catch(console.error);
     api.mealPlans.list().then((plans) => setActivePlan(plans[0] ?? null)).catch(console.error);
   }, []);
 
+  // Count of items expiring within the threshold (or already expired)
+  const expiringCount = useMemo(
+    () => items.filter((i) => i.expiryDate && daysUntil(i.expiryDate) <= EXPIRY_SOON_DAYS).length,
+    [items]
+  );
+
   const filtered = useMemo(() => {
-    return items.filter((item) => {
+    const list = items.filter((item) => {
       const matchesSearch = item.name.toLowerCase().includes(search.toLowerCase());
       const matchesCategory = category === 'All' || item.category === category;
-      return matchesSearch && matchesCategory;
+      const matchesExpiring = !expiringOnly || (item.expiryDate != null && daysUntil(item.expiryDate) <= EXPIRY_SOON_DAYS);
+      return matchesSearch && matchesCategory && matchesExpiring;
     });
-  }, [items, search, category]);
+    // When filtering to expiring items, surface the soonest first. Otherwise keep
+    // the server's default order (always-stocked first, then alphabetical).
+    if (!expiringOnly) return list;
+    return [...list].sort((a, b) => {
+      if (a.expiryDate && b.expiryDate) return daysUntil(a.expiryDate) - daysUntil(b.expiryDate);
+      if (a.expiryDate) return -1;
+      if (b.expiryDate) return 1;
+      return 0;
+    });
+  }, [items, search, category, expiringOnly]);
 
   async function handleSave(data: Omit<PantryItem, 'id' | 'updatedAt'>) {
     if (modalItem) {
@@ -157,7 +174,7 @@ export function Pantry() {
             </button>
           </div>
         </div>
-        {/* Row 2: category filters */}
+        {/* Row 2: category filters + expiring toggle */}
         <div className="flex items-center gap-1.5 px-6 pb-3 flex-wrap">
           {CATEGORIES.map((c) => (
             <button
@@ -172,6 +189,23 @@ export function Pantry() {
               {c}
             </button>
           ))}
+          {expiringCount > 0 && (
+            <button
+              onClick={() => setExpiringOnly((v) => !v)}
+              className={`ml-1 flex items-center gap-1 text-[12px] px-3 py-1 rounded-pill border transition-colors ${
+                expiringOnly
+                  ? 'bg-orange-500 text-white border-orange-500 shadow-glass-btn'
+                  : 'border-orange-200 bg-orange-50 text-orange-700 hover:border-orange-400'
+              }`}
+              title={`Items expiring within ${EXPIRY_SOON_DAYS} days`}
+            >
+              <svg width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round">
+                <path d="M10.29 3.86L1.82 18a2 2 0 001.71 3h16.94a2 2 0 001.71-3L13.71 3.86a2 2 0 00-3.42 0z" />
+                <line x1="12" y1="9" x2="12" y2="13" /><line x1="12" y1="17" x2="12.01" y2="17" />
+              </svg>
+              Expiring soon ({expiringCount})
+            </button>
+          )}
         </div>
       </div>
 

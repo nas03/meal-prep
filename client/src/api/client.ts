@@ -77,6 +77,16 @@ export interface RecipeIngredient {
   unit: string;
 }
 
+export interface Profile {
+  id: number;
+  dailyCalories: number | null;
+  dailyProtein: number | null;
+  dailyFiber: number | null;
+  dailyCarbs: number | null;
+  preferences: string | null;
+  allergies: string | null;
+}
+
 async function get<T>(path: string): Promise<T> {
   const res = await fetch(`${BASE}${path}`);
   if (!res.ok) throw new Error(`GET ${path} failed: ${res.status}`);
@@ -140,6 +150,10 @@ export const api = {
     create: (data: Omit<PantryItem, 'id' | 'updatedAt'>) => post<PantryItem>('/pantry', data),
     update: (id: number, data: Partial<PantryItem>) => put<PantryItem>(`/pantry/${id}`, data),
     delete: (id: number) => del(`/pantry/${id}`),
+  },
+  profile: {
+    get: () => get<Profile>('/profile'),
+    update: (data: Omit<Profile, 'id'>) => put<Profile>('/profile', data),
   },
   recipes: {
     list: () => get<Recipe[]>('/recipes'),

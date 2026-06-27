@@ -182,6 +182,11 @@ server.setRequestHandler(ListToolsRequestSchema, async () => ({
       description: 'List all recipes saved in the app.',
       inputSchema: { type: 'object', properties: {}, required: [] },
     },
+    {
+      name: 'get_profile',
+      description: 'Fetch the user\'s dietary profile: daily targets (calories, protein, fiber, carbs) and free-text preferences + allergies. Use this to tailor generated plans/recipes.',
+      inputSchema: { type: 'object', properties: {}, required: [] },
+    },
   ],
 }));
 
@@ -200,6 +205,12 @@ server.setRequestHandler(CallToolRequestSchema, async (request) => {
   if (name === 'get_recipes') {
     const recipes = await appFetch('/recipes');
     return { content: [{ type: 'text', text: JSON.stringify(recipes, null, 2) }] };
+  }
+
+  // ── get_profile ───────────────────────────────────────────────────────────
+  if (name === 'get_profile') {
+    const profile = await appFetch('/profile');
+    return { content: [{ type: 'text', text: JSON.stringify(profile, null, 2) }] };
   }
 
   // ── push_meal_plan ────────────────────────────────────────────────────────
@@ -222,6 +233,22 @@ server.setRequestHandler(CallToolRequestSchema, async (request) => {
       await appFetch(`/meal-plans/${activePlans[0].id}/archive`, { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: '{}' });
     }
 
+    // Pull the saved dietary profile (targets + preferences) to tailor the plan
+    const profile = await appFetch('/profile').catch(() => null) as {
+      dailyCalories?: number | null; dailyProtein?: number | null;
+      dailyFiber?: number | null; dailyCarbs?: number | null;
+      preferences?: string | null; allergies?: string | null;
+    } | null;
+
+    const targets: string[] = [];
+    if (profile?.dailyCalories) targets.push(`~${profile.dailyCalories} kcal/day`);
+    if (profile?.dailyProtein) targets.push(`~${profile.dailyProtein}g protein/day`);
+    if (profile?.dailyFiber) targets.push(`~${profile.dailyFiber}g fiber/day`);
+    if (profile?.dailyCarbs) targets.push(`~${profile.dailyCarbs}g carbs/day`);
+    // Combine explicit per-call preferences with the saved profile preferences.
+    const allPrefs = [preferences, profile?.preferences].filter(Boolean).join('; ') || 'none';
+    const allergies = profile?.allergies || 'none';
+
     // 3. Generate via Claude
     const client = new Anthropic();
     const days = weeks * 7;
@@ -230,7 +257,9 @@ server.setRequestHandler(CallToolRequestSchema, async (request) => {
 - Total grocery budget: $${budget} AUD
 - Preferred stores: ${stores.join(', ')}
 - Already in pantry (exclude from grocery list): ${pantryNames.length ? pantryNames.join(', ') : 'nothing'}
-- Dietary preferences: ${preferences ?? 'none'}
+- Dietary preferences: ${allPrefs}
+- Allergies / must avoid: ${allergies}
+- Daily nutrition targets (lunch + dinner should help reach these): ${targets.length ? targets.join(', ') : 'none specified'}
 
 Rules:
 - Each day has lunch and dinner

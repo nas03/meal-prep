@@ -84,3 +84,16 @@ model PantryItem {
   expiryDate    DateTime?
   updatedAt     DateTime  @updatedAt
 }
+
+// Single-row dietary profile (id always = 1). Persisted so the MCP server can
+// feed targets + preferences into AI meal-plan generation.
+model Profile {
+  id            Int      @id @default(1)
+  dailyCalories Float?
+  dailyProtein  Float?
+  dailyFiber    Float?
+  dailyCarbs    Float?
+  preferences   String?
+  allergies     String?
+  updatedAt     DateTime @updatedAt
+}

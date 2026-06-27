@@ -2,7 +2,7 @@
 
 ## Overview
 
-A local, single-user web app for generating and managing weekly meal prep plans. The user inputs a grocery budget and number of weeks; an AI agent (Claude) generates a grocery list and daily meal plan, which is pushed into the app via HTTP. Users can browse recipes, track their pantry, and navigate from any meal directly to its recipe.
+A local, single-user web app for generating and managing weekly meal prep plans. The user gives Claude Desktop a grocery budget and number of weeks; Claude (via an MCP connector) generates a grocery list, recipes, and a daily meal plan and pushes them into the app. Users can also build and edit everything manually in the UI: browse and CRUD recipes, track their pantry, manage the grocery list, archive/restore past plans, and navigate from any meal directly to its recipe.
 
 ---
 
@@ -14,47 +14,60 @@ A local, single-user web app for generating and managing weekly meal prep plans.
 | Backend | Node.js + Express + TypeScript |
 | Database | SQLite (via Prisma ORM) |
 | MCP Connector | Node.js + TypeScript (stdio MCP server for Claude Desktop) |
-| Styling | Tailwind CSS |
+| AI generation | `@anthropic-ai/sdk` (model `claude-sonnet-4-6`), used inside the MCP server |
+| Styling | Tailwind CSS — Apple "Liquid Glass" design language (backdrop blur/saturate, glass shadow tokens) |
 
 ---
 
 ## Screens
 
-### Screen 1 — Meal Plan Generator
+### Screen 1 — Meal Plan
 
-**Purpose:** Entry point. User inputs budget and number of weeks, then views the generated grocery list and daily meal plan.
+**Purpose:** View and manage the active meal plan — its grocery list and daily meal table — plus browse archived plans.
 
-> Plans are generated entirely by Claude Desktop, which collects budget and weeks from the user, looks up Coles/Woolworths online, and pushes the finished plan via the MCP `push_meal_plan` tool. The app has no input fields for budget or weeks.
+**Top bar:**
+- **Active / History tabs** — switch between the active plan and archived plans. Switching tabs moves the selection to a plan belonging to that tab.
+- **Plan selector dropdown** — pick any plan within the current tab (labelled by date, weeks, budget).
+- **Start date** (active plans) — set the plan's start date; drives the "today" highlight and auto-navigates to the current week on load.
+- **Archive** (active plans) — move the plan to history.
+- **Restore as active** (history plans) — make a history plan active; the currently-active plan is swapped back to history (only one active plan at a time).
+- **Delete** (history plans) — permanently delete an archived plan.
+- **Push progress indicator** — spinner shown while a plan is loading.
 
-**Top bar (app-side):**
-- Plan history dropdown — reload a previously generated plan; defaults to the most recent on load
-- Push progress indicator — spinner + "Receiving plan…" shown while `push_meal_plan` is in progress; hidden when idle
+**Grocery list panel:**
+- Items grouped by store (Coles / Woolworths / Other), each with name, **quantity badge** (auto-prefixed with `×`), estimated price, and a running total vs the editable budget.
+- **Checkbox per item** — checking an item adds it to the pantry and persists the link in SQLite (`pantryItemId`); unchecking removes it from the pantry. State survives reloads, tab switches, and server restarts.
+- **Check all / Uncheck all** — bulk add/remove every item to/from the pantry.
+- **Add / edit / delete** grocery items inline.
+- **Print** — opens a clean, printable grocery list (grouped by store, with checkboxes and totals) in a new window.
 
-**Outputs (displayed after plan is received):**
-- **Grocery list** — itemised list of ingredients, grouped by store (Coles / Woolworths), with estimated price per item and total cost
-- **Daily meal plan table** — rows = days (Day 1 to Day N×7), columns = Lunch / Dinner
-- Each meal in the table is a **clickable link** that navigates to Screen 3 (recipe detail)
-
-**Behaviour:**
-- Plan arrives via MCP push (`POST /api/meal-plan`), is saved to the database, and renders immediately
-- Previously generated plans are stored and selectable from the history dropdown
+**Daily meal plan table:**
+- Rows = days (Day 1 … Day N×7), columns = **Lunch / Dinner / kcal**.
+- **kcal column** shows the day's total calories (lunch + dinner).
+- **Today's row is highlighted** (timezone-aware) with a "Today" badge, when the plan's start date is set.
+- Each meal is a **clickable link** to its recipe (Screen 3).
+- **Weekly nutrition summary** — a footer showing the week's daily-average calories, protein, fiber, and carbs against the dietary-profile targets, each with a progress bar (green when the target is met).
 
 ---
 
 ### Screen 2 — Pantry Manager
 
-**Purpose:** Track what groceries, spices, condiments, and staples the user already has on hand. This data is passed to Claude at generation time so it isn't included in the grocery list.
+**Purpose:** Track what groceries, spices, condiments, and staples the user already has. This data is passed to Claude at generation time so it isn't re-bought.
 
 **Features:**
-- Add / edit / delete pantry items (name, category, quantity, unit, expiry date optional)
-- Categories: Staples (rice, oil, etc.), Spices, Proteins, Vegetables, Dairy, Canned goods, Other
-- Search and filter by category
-- Items marked as "always stocked" are permanently excluded from grocery lists
+- Add / edit / delete pantry items (name, category, quantity, unit, **leftover**, expiry date — all optional except name/category).
+- **Leftover field** — free-text remaining amount (e.g. "0.5kg", "half a can") for partially-used items; shown as a badge in the table.
+- Categories: Staples, Spices, Proteins, Vegetables, Dairy, Canned goods, Other.
+- Search and filter by category.
+- Items marked "always stocked" are permanently excluded from grocery lists.
+- **Move to grocery list** — push a pantry item back onto the active plan's grocery list (cart icon).
+- **Batch select + delete** — select-all / per-row checkboxes and a "Delete N selected" action.
+- **Expiry alerts** — items expiring within 5 days show an orange "In Nd" badge; expired items show a red "Expired Nd ago" / "Expires today" badge. An "Expiring soon (N)" filter pill (shown only when relevant) narrows to those items, sorted soonest-first.
 
 **Data model:**
 ```
 PantryItem {
-  id, name, category, quantity, unit, alwaysStocked, expiryDate, updatedAt
+  id, name, category, quantity, unit, leftover, alwaysStocked, expiryDate, updatedAt
 }
 ```
 
@@ -62,97 +75,78 @@ PantryItem {
 
 ### Screen 3 — Recipes
 
-**Purpose:** Browse all recipes linked to the current meal plan, and view individual recipe detail.
+**Purpose:** Browse, view, and fully manage recipes.
 
 **Features:**
-- Recipe list view: card grid with recipe name, protein estimate, fiber estimate, prep time, and tags
-- Recipe detail view (navigated to when clicking a meal in Screen 1):
+- **Card grid** — recipe name, calories, protein, prep time, and tags.
+- **Detail view** (also reached by clicking a meal in Screen 1):
   - Ingredients with quantities
   - Step-by-step instructions
   - Nutritional summary (protein, fiber, carbs, calories — approximate)
-  - Prep time
-  - Tags (e.g. high-protein, high-fiber, budget, quick)
+  - Prep time and tags (e.g. high-protein, high-fiber, budget, quick)
+- **Full CRUD** — create, edit, and delete recipes manually via a recipe modal (name, prep time, macros, tags, instructions, dynamic ingredient list). Deleting a recipe unlinks it from any meals first.
 
 **Data model:**
 ```
-Recipe {
-  id, name, prepTime, instructions, tags, protein, fiber, carbs, calories
-}
-RecipeIngredient {
-  id, recipeId, name, quantity, unit
-}
+Recipe { id, name, prepTime, instructions, tags, protein, fiber, carbs, calories }
+RecipeIngredient { id, recipeId, name, quantity, unit }
 ```
+
+---
+
+### Settings
+
+A modal (gear icon) with two tabs:
+- **Timezone** — IP-detected default (via `ipapi.co`), user-overridable, persisted to `localStorage`. Used for the "today" highlight on the meal table.
+- **Dietary Profile** — daily targets (calories, protein, fiber, carbs) plus free-text preferences and allergies, persisted to the database (single-row `Profile`). Used by Claude when generating plans/recipes and to score the weekly nutrition summary.
 
 ---
 
 ## AI Integration (Claude Desktop → App via MCP Connector)
 
-Claude Desktop generates the meal plan and pushes it into the app using a dedicated MCP server (`mcp-server/`). The MCP server acts as a bridge: it exposes named tools to Claude Desktop and calls the app's local REST API internally. The app itself has no knowledge of MCP.
+Claude Desktop talks to a dedicated stdio MCP server (`mcp-server/`) that bridges to the app's local REST API. Some tools also call the Anthropic API directly to generate content. The app itself has no knowledge of MCP.
 
-### MCP Server (`mcp-server/`)
+### MCP Tools
 
-- Runs as a stdio MCP process
-- Claude Desktop connects to it via its `mcpServers` config (pointing to the built JS entry point)
-- Exposes two tools:
+| Tool | Purpose |
+|---|---|
+| `get_pantry_items` | Fetch all pantry items with full details (id, name, category, quantity, unit, leftover, alwaysStocked, expiryDate). Call this **before** generating a plan so stocked items are excluded. |
+| `get_recipes` | List all saved recipes. |
+| `get_profile` | Fetch the dietary profile (daily targets + preferences + allergies) to tailor generated content. |
+| `push_meal_plan` | Push a fully-formed meal plan JSON (grocery list + recipes + days) into the app. Does **not** archive the current plan. |
+| `generate_meal_plan` | AI-generate a complete plan from `budget`, `weeks`, and `pantryItems`, archive the current active plan, and push the new one. Automatically folds in the saved dietary profile (targets, preferences, allergies). |
+| `generate_recipe` | AI-generate a single recipe from a natural-language description and save it. |
+| `edit_recipe` | Edit an existing recipe by id (partial fields; ingredients are a full replacement when provided). |
 
-#### Tool: `get_pantry_items`
-Fetches the current pantry so Claude can exclude already-owned items from the grocery list.
-- Internally calls `GET http://localhost:3001/api/pantry`
-- Returns the full list of pantry items as structured JSON
+### Key Endpoints
 
-#### Tool: `push_meal_plan`
-Pushes the generated meal plan into the app.
-- Internally calls `POST http://localhost:3001/api/meal-plan`
-- Input schema mirrors the POST body below
-- Returns `{ planId, recipesCreated, daysCreated }`
+| Method & path | Description |
+|---|---|
+| `POST /api/meal-plan` | Create a plan from a full plan payload (used by `push_meal_plan` / `generate_meal_plan`). |
+| `GET /api/meal-plans?history=<bool>` | List active or archived plans. |
+| `GET /api/meal-plans/:id` | Full plan with days + groceries. |
+| `PATCH /api/meal-plans/:id` | Update budget / weeks / stores / startDate. |
+| `POST /api/meal-plans/:id/archive` · `/restore` | Move a plan to / from history. |
+| `DELETE /api/meal-plans/:id` | Permanently delete a plan. |
+| `POST·PUT·DELETE /api/meal-plans/:id/groceries[/:itemId]` | Grocery item CRUD (incl. `quantity`, `pantryItemId`). |
+| `GET·POST·PUT·DELETE /api/pantry[/:id]` | Pantry CRUD (idempotent delete). |
+| `GET·POST·PUT·DELETE /api/recipes[/:id]` | Recipe CRUD. |
+| `GET·PUT /api/profile` | Read / upsert the single dietary profile. |
 
-### Endpoint: `POST /api/meal-plan`
-
-**Request body:**
+**`POST /api/meal-plan` request body (abridged):**
 ```json
 {
   "budget": 200,
   "weeks": 3,
   "stores": ["coles", "woolworths"],
-  "pantryItems": ["rice", "oil", "cumin", "paprika"],
+  "pantryItems": ["rice", "oil"],
   "plan": {
-    "groceryList": [
-      { "item": "Chicken breast 1.25kg", "store": "coles", "estimatedPrice": 17.50 }
-    ],
-    "days": [
-      {
-        "day": 1,
-        "lunch": { "recipeName": "Chicken Rice Bowl", "recipeId": null },
-        "dinner": { "recipeName": "Tuna Pasta", "recipeId": null }
-      }
-    ],
-    "recipes": [
-      {
-        "name": "Chicken Rice Bowl",
-        "prepTime": 20,
-        "instructions": "1. Cook rice. 2. Pan-fry chicken...",
-        "ingredients": [
-          { "name": "Chicken breast", "quantity": 200, "unit": "g" }
-        ],
-        "protein": 46,
-        "fiber": 8,
-        "carbs": 60,
-        "calories": 650,
-        "tags": ["high-protein", "quick"]
-      }
-    ]
+    "groceryList": [{ "item": "Chicken breast 1.25kg", "store": "coles", "quantity": "2", "estimatedPrice": 17.50 }],
+    "days": [{ "day": 1, "lunch": { "recipeName": "Chicken Rice Bowl", "recipeId": null }, "dinner": { "recipeName": "Tuna Pasta", "recipeId": null } }],
+    "recipes": [{ "name": "Chicken Rice Bowl", "prepTime": 20, "instructions": "…", "ingredients": [{ "name": "Chicken breast", "quantity": 200, "unit": "g" }], "protein": 46, "fiber": 8, "carbs": 60, "calories": 650, "tags": ["high-protein", "quick"] }]
   }
 }
 ```
-
-**Response:**
-```json
-{ "planId": 1, "recipesCreated": 9, "daysCreated": 21 }
-```
-
-### Endpoint: `GET /api/pantry`
-
-Returns all pantry items. Called by the MCP server's `get_pantry_items` tool before Claude generates a plan.
 
 ---
 
@@ -160,112 +154,93 @@ Returns all pantry items. Called by the MCP server's `get_pantry_items` tool bef
 
 ```prisma
 model MealPlan {
-  id          Int      @id @default(autoincrement())
-  budget      Float
-  weeks       Int
-  createdAt   DateTime @default(now())
-  days        Day[]
-  groceries   GroceryItem[]
+  id        Int           @id @default(autoincrement())
+  budget    Float
+  weeks     Int
+  stores    String
+  startDate DateTime?
+  isHistory Boolean       @default(false)
+  createdAt DateTime      @default(now())
+  days      Day[]
+  groceries GroceryItem[]
 }
 
 model Day {
-  id        Int     @id @default(autoincrement())
+  id        Int   @id @default(autoincrement())
   planId    Int
   dayNumber Int
-  plan      MealPlan @relation(fields: [planId], references: [id])
-  lunch     Meal?   @relation("lunch")
-  dinner    Meal?   @relation("dinner")
+  lunchId   Int?  @unique
+  dinnerId  Int?  @unique
 }
 
-model Meal {
-  id        Int     @id @default(autoincrement())
-  name      String
-  recipeId  Int?
-  recipe    Recipe? @relation(fields: [recipeId], references: [id])
-}
+model Meal { id Int @id @default(autoincrement()); name String; recipeId Int? }
 
 model Recipe {
-  id           Int                @id @default(autoincrement())
-  name         String
-  prepTime     Int
-  instructions String
-  protein      Float
-  fiber        Float
-  carbs        Float
-  calories     Float
-  tags         String
-  ingredients  RecipeIngredient[]
-  meals        Meal[]
+  id Int @id @default(autoincrement())
+  name String @unique
+  prepTime Int; instructions String
+  protein Float; fiber Float; carbs Float; calories Float
+  tags String
+  ingredients RecipeIngredient[]
 }
 
-model RecipeIngredient {
-  id       Int    @id @default(autoincrement())
-  recipeId Int
-  name     String
-  quantity Float
-  unit     String
-  recipe   Recipe @relation(fields: [recipeId], references: [id])
-}
+model RecipeIngredient { id Int @id @default(autoincrement()); recipeId Int; name String; quantity Float; unit String }
 
 model GroceryItem {
-  id             Int      @id @default(autoincrement())
-  planId         Int
-  name           String
-  store          String
+  id Int @id @default(autoincrement())
+  planId Int; name String; store String
+  quantity String?           // free-text qty/size, displayed as "× <value>"
   estimatedPrice Float
-  plan           MealPlan @relation(fields: [planId], references: [id])
+  pantryItemId Int?          // links a checked grocery item to its pantry entry
 }
 
 model PantryItem {
-  id            Int      @id @default(autoincrement())
-  name          String
-  category      String
-  quantity      Float?
-  unit          String?
-  alwaysStocked Boolean  @default(false)
-  expiryDate    DateTime?
-  updatedAt     DateTime @updatedAt
+  id Int @id @default(autoincrement())
+  name String; category String
+  quantity Float?; unit String?
+  leftover String?           // remaining amount, e.g. "0.5kg"
+  alwaysStocked Boolean @default(false)
+  expiryDate DateTime?; updatedAt DateTime @updatedAt
 }
-```
 
----
-
-## Project Structure
-
-```
-meal-prep-app/
-├── client/                  # React + TypeScript (Vite)
-│   ├── src/
-│   │   ├── pages/
-│   │   │   ├── MealPlan.tsx       # Screen 1
-│   │   │   ├── Pantry.tsx         # Screen 2
-│   │   │   └── Recipes.tsx        # Screen 3
-│   │   ├── components/
-│   │   └── App.tsx
-├── server/                  # Node.js + Express + TypeScript
-│   ├── src/
-│   │   ├── routes/
-│   │   │   ├── mealPlan.ts
-│   │   │   ├── pantry.ts
-│   │   │   └── recipes.ts
-│   │   ├── prisma/
-│   │   │   └── schema.prisma
-│   │   └── index.ts
-├── mcp-server/              # MCP connector for Claude Desktop (stdio transport)
-│   ├── src/
-│   │   └── index.ts         # Exposes get_pantry_items + push_meal_plan tools
-│   ├── package.json
-│   └── tsconfig.json
-├── REQUIREMENTS.md
-└── README.md
+model Profile {                // single row, id always = 1
+  id Int @id @default(1)
+  dailyCalories Float?; dailyProtein Float?; dailyFiber Float?; dailyCarbs Float?
+  preferences String?; allergies String?
+  updatedAt DateTime @updatedAt
+}
 ```
 
 ---
 
 ## Non-Functional Requirements
 
-- **Local only** — no authentication, no cloud deployment
-- **Port:** Frontend on `3000`, backend on `3001`
-- **CORS** enabled for local development
-- **Single user** — no multi-tenancy
-- All data persists in a local SQLite file (`dev.db`)
+- **Local only** — no authentication, no cloud deployment, single user.
+- **Ports:** frontend `3000`, backend `3001`; CORS enabled for local dev.
+- **Persistence:** all data in a local SQLite file (`dev.db`); schema changes via Prisma migrations.
+- **Resilience:** a global Express error handler plus process-level `unhandledRejection` / `uncaughtException` guards ensure a single failed query can't crash the server (which would empty the UI). Idempotent deletes where records may already be gone.
+
+---
+
+## Recommended Future Features
+
+Prioritised ideas, grouped by theme. Each notes the rough value and effort.
+
+### ✅ Implemented (high value, low effort)
+- ~~Expiring-soon alerts~~ — pantry expiry badges, "Expiring soon" filter, soonest-first sort.
+- ~~Persistent dietary profile~~ — DB-backed targets/preferences/allergies, used by `generate_meal_plan`.
+- ~~Printable / shareable grocery list~~ — clean print view grouped by store.
+- ~~Weekly nutrition summary~~ — daily-average macros vs targets with progress bars.
+
+### High value, medium effort
+1. **Leftover-aware generation.** Feed the pantry `leftover` amounts to Claude so it plans around what's actually left (e.g. "use the 0.5kg chicken first"), reducing waste. The data already exists; it just needs to flow into the generation prompt. *(Effort: M)*
+2. **Cook & auto-decrement pantry.** Mark a meal "cooked" to decrement the relevant pantry quantities/leftovers automatically, keeping the pantry honest over the week. *(Effort: M)*
+3. **Cost analytics.** Track estimated vs actual spend, per-item price history across plans, and budget trends over time. *(Effort: M)*
+4. **Drag-and-drop meal rescheduling.** Rearrange lunches/dinners between days without regenerating the whole plan. *(Effort: M)*
+
+### Nice-to-have / polish
+5. **Recipe servings & scaling.** Scale a recipe's ingredients by number of servings/people. *(Effort: S–M)*
+6. **Recipe ratings & notes.** Rate recipes you liked and jot personal tweaks; feed favourites into future generations. *(Effort: S)*
+7. **Calendar export (.ics).** Export the meal plan as calendar events so meals show up alongside the day's schedule. *(Effort: M)*
+8. **Recipe photos.** Optional image per recipe for a richer card grid. *(Effort: M)*
+9. **Hydration / habit checklist.** The source meal plan emphasised daily water + oats; a simple per-day checklist would close that loop. *(Effort: S)*

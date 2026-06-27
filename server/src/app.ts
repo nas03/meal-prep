@@ -3,6 +3,7 @@ import cors from 'cors';
 import pantryRouter from './routes/pantry';
 import mealPlanRouter from './routes/mealPlan';
 import recipesRouter from './routes/recipes';
+import profileRouter from './routes/profile';
 
 export function createApp() {
   const app = express();
@@ -11,6 +12,7 @@ export function createApp() {
   app.use('/api/pantry', pantryRouter);
   app.use('/api', mealPlanRouter);
   app.use('/api/recipes', recipesRouter);
+  app.use('/api/profile', profileRouter);
 
   // Global error handler — turns route errors into a 500 instead of crashing the
   // process. Without this, a thrown error in an async handler becomes an

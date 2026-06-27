@@ -31,6 +31,40 @@ function TrashIcon() {
   );
 }
 
+// Days until expiry (whole days, local midnight). Negative = already expired.
+export function daysUntil(dateStr: string): number {
+  const today = new Date();
+  today.setHours(0, 0, 0, 0);
+  const target = new Date(dateStr);
+  target.setHours(0, 0, 0, 0);
+  return Math.round((target.getTime() - today.getTime()) / 86_400_000);
+}
+
+export const EXPIRY_SOON_DAYS = 5;
+
+function ExpiryBadge({ dateStr }: { dateStr: string }) {
+  const days = daysUntil(dateStr);
+  const dateLabel = new Date(dateStr).toLocaleDateString('en-AU', { day: 'numeric', month: 'short', year: 'numeric' });
+
+  let cls = 'text-apple-text-secondary';
+  let note = '';
+  if (days < 0) {
+    cls = 'text-red-700 bg-red-50 border border-red-200/60 px-2 py-0.5 rounded-pill text-[11px] font-medium';
+    note = `Expired ${Math.abs(days)}d ago`;
+  } else if (days === 0) {
+    cls = 'text-red-700 bg-red-50 border border-red-200/60 px-2 py-0.5 rounded-pill text-[11px] font-medium';
+    note = 'Expires today';
+  } else if (days <= EXPIRY_SOON_DAYS) {
+    cls = 'text-orange-700 bg-orange-50 border border-orange-200/60 px-2 py-0.5 rounded-pill text-[11px] font-medium';
+    note = `In ${days}d`;
+  }
+
+  if (note) {
+    return <span className={cls} title={dateLabel}>{note}</span>;
+  }
+  return <span className="text-[13px] text-apple-text-secondary">{dateLabel}</span>;
+}
+
 function CartIcon() {
   return (
     <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round">
@@ -109,12 +143,8 @@ export function PantryTable({ items, onEdit, onDelete, onMoveToGrocery, movingId
                   </span>
                 )}
               </td>
-              <td className="px-5 py-3 text-[13px] text-apple-text-secondary">
-                {item.expiryDate
-                  ? new Date(item.expiryDate).toLocaleDateString('en-AU', {
-                      day: 'numeric', month: 'short', year: 'numeric',
-                    })
-                  : '—'}
+              <td className="px-5 py-3">
+                {item.expiryDate ? <ExpiryBadge dateStr={item.expiryDate} /> : <span className="text-[13px] text-apple-text-secondary">—</span>}
               </td>
               <td className="px-5 py-3">
                 <div className="flex items-center gap-1 justify-end">

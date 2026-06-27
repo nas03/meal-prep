@@ -207,6 +207,48 @@ export function GroceryPanel({ plan, onRefresh }: Props) {
     }
   }
 
+  // Open a clean, printable grocery list (grouped by store) in a new window.
+  function handlePrint() {
+    const esc = (s: string) => s.replace(/[&<>"]/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' }[c]!));
+    const sections = stores.map((store) => {
+      const rows = byStore[store].map((it) => `
+        <tr>
+          <td class="chk"></td>
+          <td>${esc(it.name)}${it.quantity ? ` <span class="qty">× ${esc(it.quantity)}</span>` : ''}</td>
+          <td class="price">${formatPrice(it.estimatedPrice)}</td>
+        </tr>`).join('');
+      return `<h2>${esc(store)}</h2><table>${rows}</table>`;
+    }).join('');
+
+    const html = `<!doctype html><html><head><meta charset="utf-8"><title>Grocery List</title>
+      <style>
+        * { font-family: -apple-system, system-ui, sans-serif; }
+        body { margin: 32px; color: #1d1d1f; }
+        h1 { font-size: 20px; margin: 0 0 4px; }
+        .sub { color: #86868b; font-size: 13px; margin: 0 0 20px; }
+        h2 { font-size: 13px; text-transform: uppercase; letter-spacing: .05em; color: #0071e3; margin: 18px 0 6px; }
+        table { width: 100%; border-collapse: collapse; }
+        td { padding: 6px 4px; border-bottom: 1px solid #eee; font-size: 14px; vertical-align: top; }
+        .chk { width: 18px; }
+        .chk::before { content: ''; display: inline-block; width: 13px; height: 13px; border: 1.5px solid #999; border-radius: 3px; }
+        .qty { color: #86868b; font-size: 12px; }
+        .price { text-align: right; white-space: nowrap; color: #515154; }
+        .total { margin-top: 20px; font-size: 15px; font-weight: 600; text-align: right; }
+        @media print { body { margin: 12px; } }
+      </style></head><body>
+      <h1>Grocery List</h1>
+      <p class="sub">Budget ${formatPrice(plan.budget)} · Estimated total ${formatPrice(total)}</p>
+      ${sections}
+      <p class="total">Total: ${formatPrice(total)} / ${formatPrice(plan.budget)}</p>
+      <script>window.onload = () => window.print();</script>
+      </body></html>`;
+
+    const w = window.open('', '_blank', 'width=640,height=800');
+    if (!w) return;
+    w.document.write(html);
+    w.document.close();
+  }
+
   // Check-all / uncheck-all: acts on every item that still needs changing.
   async function handleToggleAll() {
     if (bulkBusy || plan.groceries.length === 0) return;
@@ -282,28 +324,43 @@ export function GroceryPanel({ plan, onRefresh }: Props) {
             </button>
           )}
         </div>
-        {editingBudget ? (
-          <div className="flex items-center gap-1">
-            <span className="text-[12px] text-apple-text-secondary">{formatPrice(total)} / $</span>
-            <input
-              autoFocus
-              value={budgetInput}
-              onChange={(e) => setBudgetInput(e.target.value)}
-              onBlur={commitBudget}
-              onKeyDown={(e) => { if (e.key === 'Enter') commitBudget(); if (e.key === 'Escape') setEditingBudget(false); }}
-              type="number" min="0" step="1"
-              className="w-20 text-[12px] border border-apple-blue rounded px-1.5 py-0.5 focus:outline-none bg-white/70"
-            />
-          </div>
-        ) : (
-          <button
-            onClick={startEditBudget}
-            title="Click to edit budget"
-            className="text-xs font-medium px-3 py-1 rounded-pill bg-[#e8f4e8]/80 text-[#2d7a2d] hover:bg-[#d4edda]/80 backdrop-blur-sm border border-green-200/40 transition-all"
-          >
-            {formatPrice(total)} / {formatPrice(plan.budget)}
-          </button>
-        )}
+        <div className="flex items-center gap-2">
+          {plan.groceries.length > 0 && (
+            <button
+              onClick={handlePrint}
+              title="Print grocery list"
+              className="w-7 h-7 flex items-center justify-center rounded-lg text-apple-text-secondary hover:bg-white/60 hover:shadow-glass-btn transition-all"
+            >
+              <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round">
+                <polyline points="6 9 6 2 18 2 18 9" />
+                <path d="M6 18H4a2 2 0 01-2-2v-5a2 2 0 012-2h16a2 2 0 012 2v5a2 2 0 01-2 2h-2" />
+                <rect x="6" y="14" width="12" height="8" />
+              </svg>
+            </button>
+          )}
+          {editingBudget ? (
+            <div className="flex items-center gap-1">
+              <span className="text-[12px] text-apple-text-secondary">{formatPrice(total)} / $</span>
+              <input
+                autoFocus
+                value={budgetInput}
+                onChange={(e) => setBudgetInput(e.target.value)}
+                onBlur={commitBudget}
+                onKeyDown={(e) => { if (e.key === 'Enter') commitBudget(); if (e.key === 'Escape') setEditingBudget(false); }}
+                type="number" min="0" step="1"
+                className="w-20 text-[12px] border border-apple-blue rounded px-1.5 py-0.5 focus:outline-none bg-white/70"
+              />
+            </div>
+          ) : (
+            <button
+              onClick={startEditBudget}
+              title="Click to edit budget"
+              className="text-xs font-medium px-3 py-1 rounded-pill bg-[#e8f4e8]/80 text-[#2d7a2d] hover:bg-[#d4edda]/80 backdrop-blur-sm border border-green-200/40 transition-all"
+            >
+              {formatPrice(total)} / {formatPrice(plan.budget)}
+            </button>
+          )}
+        </div>
       </div>
 
       {/* List */}
