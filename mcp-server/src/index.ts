@@ -14,6 +14,13 @@ import Anthropic from '@anthropic-ai/sdk';
 import { McpServer } from '@modelcontextprotocol/sdk/server/mcp.js';
 import { StdioServerTransport } from '@modelcontextprotocol/sdk/server/stdio.js';
 import { z } from 'zod';
+import {
+  callClaudeForJson,
+  sumGroceryTotal,
+  PLAN_TOOL_SCHEMA,
+  RECIPE_TOOL_SCHEMA,
+  type ChatClient,
+} from './generate.js';
 
 // ── Constants ────────────────────────────────────────────────────────────────
 
@@ -76,13 +83,6 @@ function requireAnthropicKey(): string | null {
       'the meal-prep entry in claude_desktop_config.json, then restart Claude Desktop.';
 }
 
-/** Extract the first text block from an Anthropic message, stripping markdown fences. */
-function parseJsonFromMessage<T>(message: Anthropic.Message): T {
-  const raw = message.content.find((b) => b.type === 'text')?.text ?? '';
-  const jsonText = raw.replace(/^```json?\n?/, '').replace(/\n?```$/, '').trim();
-  return JSON.parse(jsonText) as T;
-}
-
 // ── Plan generation (shared by generate_meal_plan and plan_week) ──────────────
 
 interface DietaryProfile {
@@ -92,7 +92,7 @@ interface DietaryProfile {
 }
 
 interface GeneratedPlan {
-  groceryList: Array<{ estimatedPrice?: number }>;
+  groceryList: Array<{ estimatedPrice?: number; quantity?: string }>;
   recipes: unknown[];
   days: unknown[];
 }
@@ -122,7 +122,7 @@ function buildPlanPrompt(p: {
     ? `\n- Current weekly specials / real prices for ${location} (USE THESE actual prices in the grocery list):\n${p.currentDeals}`
     : `\n- Location: ${location} — use prices typical for this suburb (no current specials provided; estimate from standard shelf prices at these stores)`;
   return `You are a meal prep assistant. Generate a ${p.weeks}-week meal plan (${days} days) with the following constraints:
-- Total grocery budget: $${p.budget} AUD (the grocery list total must stay at or under this)
+- Total grocery budget: $${p.budget} AUD (the grocery list total (sum of price * quantity) must stay at or under this)
 - Shop at these supermarkets only: ${p.stores.join(', ')}
 - Already in the kitchen (exclude from grocery list): ${p.pantryNames.length ? p.pantryNames.join(', ') : 'nothing'}
 - Partially-used kitchen items to USE UP FIRST (reduce waste): ${p.leftovers.length ? p.leftovers.join(', ') : 'none'}
@@ -138,20 +138,9 @@ Rules:
 - Prioritise on-special items (from the deals list above) where they fit the plan
 - Each recipe must include realistic macros (protein, fiber, carbs, calories per serving)
 - Grocery list should cover ingredients NOT already in the kitchen, using the real prices provided (or realistic shelf prices if no deals given), summing to at or under the budget
+- estimatedPrice in the grocery list is the UNIT price; a line's total is price × quantity (a count) and the sum must stay at or under the budget
 
-Respond ONLY with valid JSON matching this exact schema (no markdown, no explanation):
-{
-  "groceryList": [{"item": string, "store": "coles"|"woolworths", "quantity": string, "estimatedPrice": number}],
-  "recipes": [{
-    "name": string,
-    "prepTime": number,
-    "instructions": string,
-    "ingredients": [{"name": string, "quantity": number, "unit": string}],
-    "protein": number, "fiber": number, "carbs": number, "calories": number,
-    "tags": string[]
-  }],
-  "days": [{"day": number, "lunch": {"recipeName": string, "recipeId": null}, "dinner": {"recipeName": string, "recipeId": null}}]
-}`;
+Return the complete plan by filling the create_meal_plan tool.`;
 }
 
 /**
@@ -185,14 +174,15 @@ async function generateAndPushPlan(opts: {
   const allPrefs = [extraPreferences, profile?.preferences].filter(Boolean).join('; ') || 'none';
   const allergies = profile?.allergies || 'none';
 
-  // Generate via Claude.
-  const client = new Anthropic();
-  const message = await client.messages.create({
+  // Generate via Claude using forced tool-use for robust structured output.
+  const plan = await callClaudeForJson<GeneratedPlan>(new Anthropic() as unknown as ChatClient, {
     model: GENERATION_MODEL,
-    max_tokens: 8192,
-    messages: [{ role: 'user', content: buildPlanPrompt({ budget, weeks, stores, pantryNames, leftovers, allPrefs, allergies, targets, currentDeals }) }],
+    maxTokens: 8192,
+    prompt: buildPlanPrompt({ budget, weeks, stores, pantryNames, leftovers, allPrefs, allergies, targets, currentDeals }),
+    toolName: 'create_meal_plan',
+    toolDescription: 'Create the full meal plan: a store-grouped grocery list, the recipes, and the daily lunch/dinner schedule.',
+    schema: PLAN_TOOL_SCHEMA,
   });
-  const plan = parseJsonFromMessage<GeneratedPlan>(message);
 
   // Push the new plan (creates the new active plan).
   const result = await appFetch<{ planId: number; recipesCreated: number; daysCreated: number }>(
@@ -205,7 +195,8 @@ async function generateAndPushPlan(opts: {
   }
 
   const groceryList = plan.groceryList ?? [];
-  const estimatedTotal = Math.round(groceryList.reduce((s, g) => s + (Number(g.estimatedPrice) || 0), 0) * 100) / 100;
+  // Unit price × count quantity, summed — agrees with the app's grocery panel + Insights.
+  const estimatedTotal = Math.round(sumGroceryTotal(groceryList) * 100) / 100;
 
   return {
     planId: result.planId,
@@ -543,29 +534,16 @@ server.registerTool(
     if (keyError) return toolError(keyError);
 
     try {
-      const client = new Anthropic();
-      const prompt = `You are a recipe creator. Generate one recipe based on this description: "${description}".
+      const prompt = `You are a recipe creator. Generate one recipe based on this description: "${description}".`;
 
-Respond ONLY with valid JSON (no markdown, no explanation):
-{
-  "name": string,
-  "prepTime": number,
-  "instructions": string,
-  "servings": number,
-  "ingredients": [{"name": string, "quantity": number, "unit": string}],
-  "protein": number,
-  "fiber": number,
-  "carbs": number,
-  "calories": number,
-  "tags": string[]
-}`;
-
-      const message = await client.messages.create({
+      const recipe = await callClaudeForJson<Record<string, unknown>>(new Anthropic() as unknown as ChatClient, {
         model: GENERATION_MODEL,
-        max_tokens: 2048,
-        messages: [{ role: 'user', content: prompt }],
+        maxTokens: 2048,
+        prompt,
+        toolName: 'create_recipe',
+        toolDescription: 'Create one recipe with macros and a realistic ingredient list.',
+        schema: RECIPE_TOOL_SCHEMA,
       });
-      const recipe = parseJsonFromMessage<Record<string, unknown>>(message);
 
       const saved = await appFetch<{ id: number; name: string }>('/recipes', postJson(recipe));
       return { content: [{ type: 'text', text: `Recipe "${saved.name}" created with id=${saved.id}.` }] };

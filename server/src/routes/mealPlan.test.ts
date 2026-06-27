@@ -8,6 +8,8 @@ vi.mock('../lib/prisma', () => ({
       create: vi.fn(),
       findMany: vi.fn(),
       findUnique: vi.fn(),
+      update: vi.fn(),
+      updateMany: vi.fn(),
     },
     recipe: {
       upsert: vi.fn(),
@@ -17,6 +19,13 @@ vi.mock('../lib/prisma', () => ({
     },
     day: {
       create: vi.fn(),
+      findUnique: vi.fn(),
+      update: vi.fn(),
+    },
+    groceryItem: {
+      findUnique: vi.fn(),
+      update: vi.fn(),
+      deleteMany: vi.fn(),
     },
     $transaction: vi.fn(),
   },
@@ -128,5 +137,82 @@ describe('GET /api/meal-plans/:id', () => {
     vi.mocked(prisma.mealPlan.findUnique).mockResolvedValue(null);
     const res = await request(app).get('/api/meal-plans/999');
     expect(res.status).toBe(404);
+  });
+});
+
+describe('POST /api/meal-plans/:id/swap-meals', () => {
+  beforeEach(() => {
+    vi.mocked(prisma.$transaction).mockImplementation((async (fn: any) => fn(prisma)) as any);
+  });
+
+  it('returns 404 when a day belongs to a different plan', async () => {
+    // fromDay is on plan 99, but the route is for plan 1 → must be rejected.
+    vi.mocked(prisma.day.findUnique)
+      .mockResolvedValueOnce({ id: 1, planId: 99, lunchId: 10, dinnerId: 11 } as any)
+      .mockResolvedValueOnce({ id: 2, planId: 1, lunchId: 12, dinnerId: 13 } as any);
+    const res = await request(app).post('/api/meal-plans/1/swap-meals').send({
+      fromDayId: 1, fromSlot: 'lunch', toDayId: 2, toSlot: 'dinner',
+    });
+    expect(res.status).toBe(404);
+  });
+
+  it('swaps meals when both days belong to the plan', async () => {
+    vi.mocked(prisma.day.findUnique)
+      .mockResolvedValueOnce({ id: 1, planId: 1, lunchId: 10, dinnerId: 11 } as any)
+      .mockResolvedValueOnce({ id: 2, planId: 1, lunchId: 12, dinnerId: 13 } as any);
+    vi.mocked(prisma.day.update).mockResolvedValue({} as any);
+    const res = await request(app).post('/api/meal-plans/1/swap-meals').send({
+      fromDayId: 1, fromSlot: 'lunch', toDayId: 2, toSlot: 'dinner',
+    });
+    expect(res.status).toBe(204);
+  });
+});
+
+describe('POST /api/meal-plans/:id/restore', () => {
+  beforeEach(() => {
+    vi.mocked(prisma.$transaction).mockImplementation((async (fn: any) => fn(prisma)) as any);
+  });
+
+  it('archives every other active plan so only one stays active', async () => {
+    vi.mocked(prisma.mealPlan.findUnique).mockResolvedValue({ id: 5, isHistory: true } as any);
+    const updateMany = vi.mocked(prisma.mealPlan.updateMany);
+    updateMany.mockResolvedValue({ count: 2 });
+    vi.mocked(prisma.mealPlan.update).mockResolvedValue({ id: 5, isHistory: false } as any);
+
+    const res = await request(app).post('/api/meal-plans/5/restore');
+
+    expect(res.status).toBe(200);
+    expect(updateMany).toHaveBeenCalledWith(
+      expect.objectContaining({ where: { isHistory: false }, data: { isHistory: true } })
+    );
+  });
+
+  it('returns 404 when the plan does not exist', async () => {
+    vi.mocked(prisma.mealPlan.findUnique).mockResolvedValue(null);
+    const res = await request(app).post('/api/meal-plans/999/restore');
+    expect(res.status).toBe(404);
+  });
+});
+
+describe('PUT /api/meal-plans/:id/groceries/:itemId', () => {
+  it('returns 404 when the item belongs to a different plan', async () => {
+    vi.mocked(prisma.groceryItem.findUnique).mockResolvedValue({ id: 9, planId: 77 } as any);
+    const res = await request(app).put('/api/meal-plans/1/groceries/9').send({ name: 'x' });
+    expect(res.status).toBe(404);
+  });
+});
+
+describe('DELETE /api/meal-plans/:id/groceries/:itemId', () => {
+  it('returns 404 when the item belongs to a different plan', async () => {
+    vi.mocked(prisma.groceryItem.findUnique).mockResolvedValue({ id: 9, planId: 77 } as any);
+    const res = await request(app).delete('/api/meal-plans/1/groceries/9');
+    expect(res.status).toBe(404);
+  });
+
+  it('stays idempotent (204) when the item is already gone', async () => {
+    vi.mocked(prisma.groceryItem.findUnique).mockResolvedValue(null);
+    vi.mocked(prisma.groceryItem.deleteMany).mockResolvedValue({ count: 0 });
+    const res = await request(app).delete('/api/meal-plans/1/groceries/9');
+    expect(res.status).toBe(204);
   });
 });

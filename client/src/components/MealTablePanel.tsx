@@ -2,6 +2,7 @@ import { useEffect, useState } from 'react';
 import { useNavigate } from 'react-router-dom';
 import { api, MealPlan, Profile, Day } from '../api/client';
 import { useTimezone } from '../contexts/TimezoneContext';
+import { formatTodayYMD } from '../lib/date';
 
 interface Props {
   plan: MealPlan;
@@ -269,7 +270,9 @@ export function MealTablePanel({ plan, onRefresh }: Props) {
 const DEFAULT_HABITS = ['💧 Water 2.5L', '🥣 Oats + banana', '🥩 Protein each meal'];
 
 function HabitChecklist() {
-  const todayKey = new Date().toLocaleDateString('en-CA'); // YYYY-MM-DD
+  // Use the user's selected timezone so the habit "day" matches the meal "today" highlight.
+  const { timezone } = useTimezone();
+  const todayKey = formatTodayYMD(timezone);
   const storageKey = `meal-prep-habits-${todayKey}`;
   const [done, setDone] = useState<Record<string, boolean>>(() => {
     try { return JSON.parse(localStorage.getItem(storageKey) ?? '{}'); } catch { return {}; }

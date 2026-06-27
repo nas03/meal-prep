@@ -1,5 +1,6 @@
 import { useEffect, useState } from 'react';
 import { api, MealPlan } from '../api/client';
+import { sumTotals } from '../lib/pricing';
 
 interface Row {
   plan: MealPlan;
@@ -24,7 +25,7 @@ export function Insights() {
       const full = await Promise.all(summaries.map((s) => api.mealPlans.get(s.id)));
       const built = full.map((plan) => ({
         plan,
-        estimated: plan.groceries.reduce((sum, g) => sum + g.estimatedPrice, 0),
+        estimated: sumTotals(plan.groceries),
       }));
       built.sort((a, b) => new Date(a.plan.createdAt).getTime() - new Date(b.plan.createdAt).getTime());
       setRows(built);

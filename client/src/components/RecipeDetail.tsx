@@ -1,12 +1,13 @@
 import { useState } from 'react';
 import { Recipe } from '../api/client';
+import { parseSteps } from '../lib/recipe';
 
 interface Props {
   recipe: Recipe;
   onBack: () => void;
   onEdit?: () => void;
   onDelete?: () => void;
-  onRate?: (rating: number) => void;
+  onRate?: (rating: number | null) => void;
 }
 
 const tagColors: Record<string, string> = {
@@ -16,7 +17,7 @@ const tagColors: Record<string, string> = {
   'budget': 'bg-orange-50 text-orange-600',
 };
 
-function Stars({ value, onRate }: { value: number | null; onRate?: (r: number) => void }) {
+function Stars({ value, onRate }: { value: number | null; onRate?: (r: number | null) => void }) {
   const [hover, setHover] = useState(0);
   return (
     <div className="flex items-center gap-0.5">
@@ -26,7 +27,7 @@ function Stars({ value, onRate }: { value: number | null; onRate?: (r: number) =
           <button
             key={n}
             disabled={!onRate}
-            onClick={() => onRate?.(n === value ? 0 : n)}
+            onClick={() => onRate?.(n === value ? null : n)}
             onMouseEnter={() => onRate && setHover(n)}
             onMouseLeave={() => setHover(0)}
             className={`${onRate ? 'cursor-pointer hover:scale-110' : 'cursor-default'} transition-transform`}
@@ -44,10 +45,7 @@ function Stars({ value, onRate }: { value: number | null; onRate?: (r: number) =
 
 export function RecipeDetail({ recipe, onBack, onEdit, onDelete, onRate }: Props) {
   const tags = recipe.tags ? recipe.tags.split(',').map((t) => t.trim()).filter(Boolean) : [];
-  const steps = recipe.instructions
-    .split(/\n|\d+\./)
-    .map((s) => s.trim())
-    .filter(Boolean);
+  const steps = parseSteps(recipe.instructions);
 
   const baseServings = recipe.servings || 1;
   const [servings, setServings] = useState(baseServings);

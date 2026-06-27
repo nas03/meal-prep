@@ -40,10 +40,12 @@ router.post('/consume', asyncHandler(async (req: Request, res: Response) => {
       const quantity = typeof ing.quantity === 'number' ? ing.quantity : 0;
       const unit = typeof ing.unit === 'string' ? ing.unit : '';
 
-      const match = pantry.find((p) =>
-        !p.alwaysStocked &&
-        (p.name.toLowerCase().includes(needle) || needle.includes(p.name.toLowerCase()))
-      );
+      // Match by bidirectional name overlap, then pick the TIGHTEST match so a
+      // short ingredient ("rice") decrements "Rice" rather than "Rice flour".
+      const match = pantry
+        .filter((p) => !p.alwaysStocked &&
+          (p.name.toLowerCase().includes(needle) || needle.includes(p.name.toLowerCase())))
+        .sort((a, b) => Math.abs(a.name.length - name.length) - Math.abs(b.name.length - name.length))[0];
       if (!match) { skipped.push(name); continue; }
 
       const unitsMatch = (match.unit ?? '').toLowerCase() === unit.toLowerCase();

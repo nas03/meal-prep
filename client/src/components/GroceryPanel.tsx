@@ -1,5 +1,6 @@
 import { useState } from 'react';
 import { GroceryItem, MealPlan, api } from '../api/client';
+import { lineTotal, sumTotals } from '../lib/pricing';
 
 interface Props {
   plan: MealPlan;
@@ -113,7 +114,7 @@ function GroceryItemModal({
             </div>
           </div>
           <div>
-            <label className="text-[12px] font-medium text-apple-text-secondary mb-1 block">Price (AUD)</label>
+            <label className="text-[12px] font-medium text-apple-text-secondary mb-1 block">Unit price (AUD)</label>
             <input
               value={price}
               onChange={(e) => setPrice(e.target.value)}
@@ -149,7 +150,7 @@ export function GroceryPanel({ plan, onRefresh }: Props) {
   const [editingBudget, setEditingBudget] = useState(false);
   const [budgetInput, setBudgetInput] = useState('');
 
-  const total = plan.groceries.reduce((sum, g) => sum + g.estimatedPrice, 0);
+  const total = sumTotals(plan.groceries);
   const checkedCount = plan.groceries.filter((g) => g.pantryItemId !== null).length;
   const allChecked = plan.groceries.length > 0 && checkedCount === plan.groceries.length;
 
@@ -215,7 +216,7 @@ export function GroceryPanel({ plan, onRefresh }: Props) {
         <tr>
           <td class="chk"></td>
           <td>${esc(it.name)}${it.quantity ? ` <span class="qty">× ${esc(it.quantity)}</span>` : ''}</td>
-          <td class="price">${formatPrice(it.estimatedPrice)}</td>
+          <td class="price">${formatPrice(lineTotal(it))}</td>
         </tr>`).join('');
       return `<h2>${esc(store)}</h2><table>${rows}</table>`;
     }).join('');
@@ -371,86 +372,114 @@ export function GroceryPanel({ plan, onRefresh }: Props) {
             <button onClick={() => setModalItem(null)} className="text-apple-blue hover:underline mt-1">Add one</button>
           </div>
         )}
-        {stores.map((store) => (
-          <div key={store}>
-            <div className="sticky top-0 px-5 py-2 bg-white/40 backdrop-blur-sm border-b border-white/30">
-              <span className="text-[11px] font-semibold uppercase tracking-wider text-apple-blue">{store}</span>
-            </div>
-            {byStore[store].map((item) => {
-              const isChecked = item.pantryItemId !== null;
-              const isToggling = togglingIds.has(item.id);
-              const isDeleting = deletingIds.has(item.id);
-              return (
-                <div
-                  key={item.id}
-                  className={`flex items-center gap-2.5 px-4 py-2.5 border-b border-white/20 last:border-b-0 hover:bg-white/40 transition-colors group ${isDeleting ? 'opacity-40 pointer-events-none' : ''}`}
-                >
-                  {/* Checkbox */}
-                  <button
-                    onClick={() => handleToggle(item)}
-                    disabled={isToggling}
-                    title={isChecked ? 'Remove from pantry' : 'Add to pantry'}
-                    className={`w-[16px] h-[16px] flex-shrink-0 rounded border-[1.5px] flex items-center justify-center transition-all ${
-                      isChecked
-                        ? 'bg-green-500 border-green-500 shadow-[0_2px_6px_rgba(34,197,94,0.4)]'
-                        : isToggling
-                        ? 'border-apple-border opacity-50'
-                        : 'border-apple-border hover:border-apple-blue cursor-pointer'
-                    }`}
-                  >
-                    {isChecked && (
-                      <svg width="10" height="8" viewBox="0 0 10 8" fill="none">
-                        <path d="M1 4l3 3 5-6" stroke="white" strokeWidth="1.5" strokeLinecap="round" strokeLinejoin="round" />
-                      </svg>
-                    )}
-                  </button>
+        {stores.map((store) => {
+          const storeItems = byStore[store];
+          const storeTotal = storeItems.reduce((s, g) => s + lineTotal(g), 0);
+          const storeChecked = storeItems.filter((g) => g.pantryItemId !== null).length;
+          const isColes = store.toLowerCase() === 'coles';
+          const isWoolies = store.toLowerCase() === 'woolworths';
+          const headerBg = isColes ? 'bg-red-50/80' : isWoolies ? 'bg-green-50/80' : 'bg-white/40';
+          const accentColor = isColes ? 'text-red-600' : isWoolies ? 'text-green-700' : 'text-apple-blue';
+          const badgeBg = isColes ? 'bg-red-100 text-red-700' : isWoolies ? 'bg-green-100 text-green-800' : 'bg-blue-100 text-blue-700';
+          const borderColor = isColes ? 'border-red-200/60' : isWoolies ? 'border-green-200/60' : 'border-white/30';
 
-                  {/* Name */}
-                  <span className={`flex-1 min-w-0 text-[13px] truncate ${isChecked ? 'line-through text-apple-text-secondary' : 'text-apple-text-primary'}`}>
-                    {item.name}
-                  </span>
-
-                  {/* Quantity badge — auto-prefix × */}
-                  {item.quantity && (
-                    <span className="flex-shrink-0 text-[11px] font-medium text-apple-text-secondary bg-black/6 px-2 py-0.5 rounded-pill">
-                      × {item.quantity}
-                    </span>
+          return (
+            <div key={store} className="mb-1 last:mb-0">
+              {/* Store header */}
+              <div className={`sticky top-0 z-10 flex items-center justify-between px-4 py-2.5 ${headerBg} backdrop-blur-sm border-b ${borderColor}`}>
+                <div className="flex items-center gap-2">
+                  {isColes && (
+                    <span className="text-[15px]">🔴</span>
                   )}
-
-                  {/* Price */}
-                  <span className="text-[13px] text-apple-text-secondary flex-shrink-0 tabular-nums">
-                    {formatPrice(item.estimatedPrice)}
+                  {isWoolies && (
+                    <span className="text-[15px]">🟢</span>
+                  )}
+                  <span className={`text-[13px] font-semibold ${accentColor}`}>{store}</span>
+                  <span className={`text-[11px] font-medium px-1.5 py-0.5 rounded-full ${badgeBg}`}>
+                    {storeChecked}/{storeItems.length}
                   </span>
-
-                  {/* Edit */}
-                  <button
-                    onClick={() => setModalItem(item)}
-                    title="Edit"
-                    className="opacity-0 group-hover:opacity-100 transition-opacity p-0.5 text-apple-text-secondary hover:text-apple-blue flex-shrink-0"
-                  >
-                    <svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2">
-                      <path d="M11 4H4a2 2 0 00-2 2v14a2 2 0 002 2h14a2 2 0 002-2v-7" />
-                      <path d="M18.5 2.5a2.121 2.121 0 013 3L12 15l-4 1 1-4 9.5-9.5z" />
-                    </svg>
-                  </button>
-
-                  {/* Delete */}
-                  <button
-                    onClick={() => handleDelete(item.id)}
-                    title="Delete"
-                    className="opacity-0 group-hover:opacity-100 transition-opacity p-0.5 text-apple-text-secondary hover:text-red-500 flex-shrink-0"
-                  >
-                    <svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2">
-                      <polyline points="3 6 5 6 21 6" />
-                      <path d="M19 6l-1 14a2 2 0 01-2 2H8a2 2 0 01-2-2L5 6" />
-                      <path d="M10 11v6M14 11v6" />
-                    </svg>
-                  </button>
                 </div>
-              );
-            })}
-          </div>
-        ))}
+                <span className={`text-[12px] font-semibold tabular-nums ${accentColor}`}>
+                  {formatPrice(storeTotal)}
+                </span>
+              </div>
+
+              {storeItems.map((item) => {
+                const isChecked = item.pantryItemId !== null;
+                const isToggling = togglingIds.has(item.id);
+                const isDeleting = deletingIds.has(item.id);
+                return (
+                  <div
+                    key={item.id}
+                    className={`flex items-center gap-2.5 px-4 py-2.5 border-b border-white/20 last:border-b-0 hover:bg-white/40 transition-colors group ${isDeleting ? 'opacity-40 pointer-events-none' : ''}`}
+                  >
+                    {/* Checkbox */}
+                    <button
+                      onClick={() => handleToggle(item)}
+                      disabled={isToggling}
+                      title={isChecked ? 'Remove from pantry' : 'Add to pantry'}
+                      className={`w-[16px] h-[16px] flex-shrink-0 rounded border-[1.5px] flex items-center justify-center transition-all ${
+                        isChecked
+                          ? 'bg-green-500 border-green-500 shadow-[0_2px_6px_rgba(34,197,94,0.4)]'
+                          : isToggling
+                          ? 'border-apple-border opacity-50'
+                          : 'border-apple-border hover:border-apple-blue cursor-pointer'
+                      }`}
+                    >
+                      {isChecked && (
+                        <svg width="10" height="8" viewBox="0 0 10 8" fill="none">
+                          <path d="M1 4l3 3 5-6" stroke="white" strokeWidth="1.5" strokeLinecap="round" strokeLinejoin="round" />
+                        </svg>
+                      )}
+                    </button>
+
+                    {/* Name */}
+                    <span className={`flex-1 min-w-0 text-[13px] truncate ${isChecked ? 'line-through text-apple-text-secondary' : 'text-apple-text-primary'}`}>
+                      {item.name}
+                    </span>
+
+                    {/* Quantity badge */}
+                    {item.quantity && (
+                      <span className="flex-shrink-0 text-[11px] font-medium text-apple-text-secondary bg-black/6 px-2 py-0.5 rounded-pill">
+                        × {item.quantity}
+                      </span>
+                    )}
+
+                    {/* Price */}
+                    <span className="text-[13px] text-apple-text-secondary flex-shrink-0 tabular-nums">
+                      {formatPrice(lineTotal(item))}
+                    </span>
+
+                    {/* Edit */}
+                    <button
+                      onClick={() => setModalItem(item)}
+                      title="Edit"
+                      className="opacity-0 group-hover:opacity-100 transition-opacity p-0.5 text-apple-text-secondary hover:text-apple-blue flex-shrink-0"
+                    >
+                      <svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2">
+                        <path d="M11 4H4a2 2 0 00-2 2v14a2 2 0 002 2h14a2 2 0 002-2v-7" />
+                        <path d="M18.5 2.5a2.121 2.121 0 013 3L12 15l-4 1 1-4 9.5-9.5z" />
+                      </svg>
+                    </button>
+
+                    {/* Delete */}
+                    <button
+                      onClick={() => handleDelete(item.id)}
+                      title="Delete"
+                      className="opacity-0 group-hover:opacity-100 transition-opacity p-0.5 text-apple-text-secondary hover:text-red-500 flex-shrink-0"
+                    >
+                      <svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2">
+                        <polyline points="3 6 5 6 21 6" />
+                        <path d="M19 6l-1 14a2 2 0 01-2 2H8a2 2 0 01-2-2L5 6" />
+                        <path d="M10 11v6M14 11v6" />
+                      </svg>
+                    </button>
+                  </div>
+                );
+              })}
+            </div>
+          );
+        })}
       </div>
 
       {/* Modal */}

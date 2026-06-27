@@ -31,12 +31,12 @@ A local, single-user web app for generating and managing weekly meal prep plans.
 - **Start date** (active plans) — set the plan's start date; drives the "today" highlight and auto-navigates to the current week on load.
 - **Export (.ics)** (active plans) — download the plan's meals as an all-day calendar feed anchored on the start date.
 - **Archive** (active plans) — move the plan to history.
-- **Restore as active** (history plans) — make a history plan active; the currently-active plan is swapped back to history (only one active plan at a time).
+- **Restore as active** (history plans) — make a history plan active; the currently-active plan is swapped back to history (only one active plan at a time). The single-active invariant is enforced server-side (`POST /api/meal-plans/:id/restore` archives every other active plan in a transaction).
 - **Delete** (history plans) — permanently delete an archived plan.
 - **Push progress indicator** — spinner shown while a plan is loading.
 
 **Grocery list panel:**
-- Items grouped by store (Coles / Woolworths / Other), each with name, **quantity badge** (auto-prefixed with `×`), estimated price, and a running total vs the editable budget.
+- Items grouped by store (Coles / Woolworths / Other), each with name, **quantity badge** (auto-prefixed with `×`), estimated price, and a running total vs the editable budget. The `estimatedPrice` is a **unit price**; a line's total is `unit price × quantity` when the quantity is a count (`2`, `3 cans`) — size descriptors (`500g`, `1.5kg`) count as one unit. This same rule is applied in the Insights totals and the MCP `withinBudget`/`estimatedTotal`, so all three agree.
 - **Checkbox per item** — checking an item adds it to the pantry and persists the link in SQLite (`pantryItemId`); unchecking removes it from the pantry. State survives reloads, tab switches, and server restarts.
 - **Check all / Uncheck all** — bulk add/remove every item to/from the pantry.
 - **Add / edit / delete** grocery items inline.
@@ -245,10 +245,19 @@ model Profile {                // single row, id always = 1
 
 ## Non-Functional Requirements
 
-- **Local only** — no authentication, no cloud deployment, single user.
+- **Local only** — no authentication, no cloud deployment, single user. The backend binds to `127.0.0.1` only (overridable via `HOST`), so it is never exposed on the LAN.
 - **Ports:** frontend `3000`, backend `3001`; CORS enabled for local dev.
 - **Persistence:** all data in a local SQLite file (`dev.db`); schema changes via Prisma migrations.
 - **Resilience:** a global Express error handler plus process-level `unhandledRejection` / `uncaughtException` guards ensure a single failed query can't crash the server (which would empty the UI). Idempotent deletes where records may already be gone.
+- **Request integrity:** `:id` route params are validated (`parseId`); meal-swap and grocery-item routes verify the resource belongs to the plan in the URL; the single-active-plan invariant is enforced in the restore transaction.
+
+### Hardening (2026-06-27)
+
+- Grocery totals (grocery panel, Insights, and the MCP `estimatedTotal`/`withinBudget`) now share one `unit price × quantity` rule.
+- AI generation (plan + recipe) now uses **forced tool-use** for structured output instead of prompt-and-parse JSON, eliminating markdown-fence / truncated-JSON parse failures.
+- The generation prompt no longer instructs the (offline) generation model to "fetch live prices"; real prices are supplied by the orchestrating Claude via `currentDeals`.
+- Pantry "Cook" matching picks the tightest name match (`rice` decrements `Rice`, not `Rice flour`).
+- Server tests cover plan/grocery ownership, the single-active restore, and consume matching (26 tests); the client and MCP server gained unit tests for the shared pricing, recipe-step, date, and generation helpers.
 
 ---
 

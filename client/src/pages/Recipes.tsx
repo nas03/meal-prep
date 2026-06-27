@@ -46,9 +46,9 @@ export function Recipes() {
     if (detail?.id === recipe.id) navigate('/recipes');
   }
 
-  async function handleRate(rating: number) {
+  async function handleRate(rating: number | null) {
     if (!detail) return;
-    const updated = await api.recipes.update(detail.id, { rating: rating || null });
+    const updated = await api.recipes.update(detail.id, { rating });
     setDetail(updated);
     setRecipes((prev) => prev.map((r) => (r.id === updated.id ? updated : r)));
   }

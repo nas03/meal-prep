@@ -135,6 +135,7 @@ router.patch('/meal-plans/:id', asyncHandler(async (req: Request, res: Response)
 // POST /meal-plans/:id/swap-meals — swap two meal slots (drag-and-drop reschedule)
 // Body: { fromDayId, fromSlot: 'lunch'|'dinner', toDayId, toSlot: 'lunch'|'dinner' }
 router.post('/meal-plans/:id/swap-meals', asyncHandler(async (req: Request, res: Response) => {
+  const id = parseId(req.params.id);
   const { fromDayId, fromSlot, toDayId, toSlot } = req.body as {
     fromDayId: number; fromSlot: 'lunch' | 'dinner'; toDayId: number; toSlot: 'lunch' | 'dinner';
   };
@@ -151,6 +152,8 @@ router.post('/meal-plans/:id/swap-meals', asyncHandler(async (req: Request, res:
       tx.day.findUnique({ where: { id: toDayId } }),
     ]);
     if (!fromDay || !toDay) throw new HttpError(404, 'Day not found');
+    // Both days must belong to the plan in the URL — never swap across plans.
+    if (fromDay.planId !== id || toDay.planId !== id) throw new HttpError(404, 'Day not found');
 
     const fromMealId = fromSlot === 'lunch' ? fromDay.lunchId : fromDay.dinnerId;
     const toMealId = toSlot === 'lunch' ? toDay.lunchId : toDay.dinnerId;
@@ -173,10 +176,17 @@ router.post('/meal-plans/:id/archive', asyncHandler(async (req: Request, res: Re
   res.json(plan);
 }));
 
-// POST /meal-plans/:id/restore — pull a plan out of history
+// POST /meal-plans/:id/restore — pull a plan out of history.
+// Enforces the single-active-plan invariant server-side: archive every
+// currently-active plan, then promote this one, in one transaction.
 router.post('/meal-plans/:id/restore', asyncHandler(async (req: Request, res: Response) => {
   const id = parseId(req.params.id);
-  const plan = await prisma.mealPlan.update({ where: { id }, data: { isHistory: false }, select: PLAN_SELECT });
+  const existing = await prisma.mealPlan.findUnique({ where: { id }, select: { id: true } });
+  if (!existing) throw new HttpError(404, 'Plan not found');
+  const plan = await prisma.$transaction(async (tx) => {
+    await tx.mealPlan.updateMany({ where: { isHistory: false }, data: { isHistory: true } });
+    return tx.mealPlan.update({ where: { id }, data: { isHistory: false }, select: PLAN_SELECT });
+  });
   res.json(plan);
 }));
 
@@ -197,7 +207,10 @@ router.post('/meal-plans/:id/groceries', asyncHandler(async (req: Request, res: 
 
 // PUT /meal-plans/:id/groceries/:itemId
 router.put('/meal-plans/:id/groceries/:itemId', asyncHandler(async (req: Request, res: Response) => {
+  const planId = parseId(req.params.id);
   const itemId = parseId(req.params.itemId, 'itemId');
+  const existing = await prisma.groceryItem.findUnique({ where: { id: itemId }, select: { planId: true } });
+  if (!existing || existing.planId !== planId) throw new HttpError(404, 'Grocery item not found');
   const { name, store, quantity, estimatedPrice, pantryItemId } = req.body;
   const item = await prisma.groceryItem.update({
     where: { id: itemId },
@@ -214,8 +227,11 @@ router.put('/meal-plans/:id/groceries/:itemId', asyncHandler(async (req: Request
 
 // DELETE /meal-plans/:id/groceries/:itemId
 router.delete('/meal-plans/:id/groceries/:itemId', asyncHandler(async (req: Request, res: Response) => {
+  const planId = parseId(req.params.id);
   const itemId = parseId(req.params.itemId, 'itemId');
-  // Idempotent: succeed even if the item is already gone.
+  const existing = await prisma.groceryItem.findUnique({ where: { id: itemId }, select: { planId: true } });
+  // Cross-plan access is rejected; a missing item is a no-op (idempotent 204).
+  if (existing && existing.planId !== planId) throw new HttpError(404, 'Grocery item not found');
   await prisma.groceryItem.deleteMany({ where: { id: itemId } });
   res.status(204).send();
 }));

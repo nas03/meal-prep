@@ -1,4 +1,4 @@
-import { useEffect, useRef, useState } from 'react';
+import { useEffect, useState } from 'react';
 import { useTimezone } from '../contexts/TimezoneContext';
 import { api, Profile } from '../api/client';
 
@@ -15,7 +15,6 @@ export function SettingsModal({ onClose }: { onClose: () => void }) {
   const [tab, setTab] = useState<Tab>('timezone');
   const [selected, setSelected] = useState(timezone);
   const [search, setSearch] = useState('');
-  const searchRef = useRef<HTMLInputElement>(null);
 
   // Dietary profile
   const [calories, setCalories] = useState('');
@@ -131,7 +130,6 @@ export function SettingsModal({ onClose }: { onClose: () => void }) {
               Current: <span className="text-apple-text-primary font-medium">{selected}</span>
             </p>
             <input
-              ref={searchRef}
               type="search"
               value={search}
               onChange={(e) => setSearch(e.target.value)}

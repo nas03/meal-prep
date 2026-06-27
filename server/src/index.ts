@@ -1,8 +1,9 @@
 import { createApp } from './app';
 
 const PORT = Number(process.env.PORT) || 3001;
+const HOST = process.env.HOST || '127.0.0.1'; // local-only: never expose on the LAN
 const app = createApp();
-app.listen(PORT, () => console.log(`Server running on http://localhost:${PORT}`));
+app.listen(PORT, HOST, () => console.log(`Server running on http://localhost:${PORT}`));
 
 // Last-resort guards so a stray async rejection can never take the whole
 // server down (which would empty the entire UI for every connected client).
