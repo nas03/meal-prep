@@ -16,9 +16,7 @@ export function PantryModal({ item, onSave, onClose }: Props) {
   const [unit, setUnit] = useState(item?.unit ?? '');
   const [leftover, setLeftover] = useState(item?.leftover ?? '');
   const [alwaysStocked, setAlwaysStocked] = useState(item?.alwaysStocked ?? false);
-  const [expiryDate, setExpiryDate] = useState(
-    item?.expiryDate ? item.expiryDate.split('T')[0] : ''
-  );
+  const [expiryDate, setExpiryDate] = useState(item?.expiryDate ? item.expiryDate.split('T')[0] : '');
 
   useEffect(() => {
     function onKey(e: KeyboardEvent) {
@@ -41,40 +39,21 @@ export function PantryModal({ item, onSave, onClose }: Props) {
     });
   }
 
+  const inputCls = 'w-full border border-hairlineControl rounded-control px-3 py-2 text-[14px] bg-surface focus:outline-none focus:ring-2 focus:ring-herb';
+  const labelCls = 'block text-[11px] font-bold uppercase tracking-[.06em] text-muted mb-1';
+
   return (
-    <div
-      className="fixed inset-0 z-50 flex items-center justify-center bg-black/30"
-      onClick={onClose}
-    >
-      <div
-        className="bg-white rounded-card shadow-card w-full max-w-md mx-4 p-6"
-        onClick={(e) => e.stopPropagation()}
-      >
-        <h3 className="text-[17px] font-semibold text-apple-text-primary mb-5">
-          {item ? 'Edit Item' : 'Add Item'}
-        </h3>
+    <div className="fixed inset-0 z-50 flex items-center justify-center bg-ink/40 backdrop-blur-sm" onClick={onClose}>
+      <div className="bg-surfaceWarmLight rounded-card shadow-modal border border-hairlineControl w-full max-w-md mx-4 p-6" onClick={(e) => e.stopPropagation()}>
+        <h3 className="font-display text-[20px] font-medium text-ink mb-5">{item ? 'Edit item' : 'Add item'}</h3>
         <form onSubmit={handleSubmit} className="flex flex-col gap-4">
           <div>
-            <label className="block text-[12px] font-medium text-apple-text-secondary uppercase tracking-wider mb-1">
-              Name *
-            </label>
-            <input
-              value={name}
-              onChange={(e) => setName(e.target.value)}
-              required
-              className="w-full border border-apple-border rounded-btn px-3 py-2 text-[14px] focus:outline-none focus:ring-2 focus:ring-apple-blue"
-              placeholder="e.g. Brown rice"
-            />
+            <label className={labelCls}>Name *</label>
+            <input value={name} onChange={(e) => setName(e.target.value)} required className={inputCls} placeholder="e.g. Brown rice" />
           </div>
           <div>
-            <label className="block text-[12px] font-medium text-apple-text-secondary uppercase tracking-wider mb-1">
-              Category *
-            </label>
-            <select
-              value={category}
-              onChange={(e) => setCategory(e.target.value)}
-              className="w-full border border-apple-border rounded-btn px-3 py-2 text-[14px] focus:outline-none focus:ring-2 focus:ring-apple-blue bg-white"
-            >
+            <label className={labelCls}>Category *</label>
+            <select value={category} onChange={(e) => setCategory(e.target.value)} className={inputCls}>
               {CATEGORIES.map((c) => (
                 <option key={c}>{c}</option>
               ))}
@@ -82,76 +61,32 @@ export function PantryModal({ item, onSave, onClose }: Props) {
           </div>
           <div className="grid grid-cols-2 gap-3">
             <div>
-              <label className="block text-[12px] font-medium text-apple-text-secondary uppercase tracking-wider mb-1">
-                Quantity
-              </label>
-              <input
-                type="number"
-                value={quantity}
-                onChange={(e) => setQuantity(e.target.value)}
-                min="0"
-                step="any"
-                className="w-full border border-apple-border rounded-btn px-3 py-2 text-[14px] focus:outline-none focus:ring-2 focus:ring-apple-blue"
-                placeholder="e.g. 2"
-              />
+              <label className={labelCls}>Quantity</label>
+              <input type="number" value={quantity} onChange={(e) => setQuantity(e.target.value)} min="0" step="any" className={inputCls} placeholder="e.g. 2" />
             </div>
             <div>
-              <label className="block text-[12px] font-medium text-apple-text-secondary uppercase tracking-wider mb-1">
-                Unit
-              </label>
-              <input
-                value={unit}
-                onChange={(e) => setUnit(e.target.value)}
-                className="w-full border border-apple-border rounded-btn px-3 py-2 text-[14px] focus:outline-none focus:ring-2 focus:ring-apple-blue"
-                placeholder="e.g. kg"
-              />
+              <label className={labelCls}>Unit</label>
+              <input value={unit} onChange={(e) => setUnit(e.target.value)} className={inputCls} placeholder="e.g. kg" />
             </div>
           </div>
           <div>
-            <label className="block text-[12px] font-medium text-apple-text-secondary uppercase tracking-wider mb-1">
-              Leftover
-            </label>
-            <input
-              value={leftover}
-              onChange={(e) => setLeftover(e.target.value)}
-              className="w-full border border-apple-border rounded-btn px-3 py-2 text-[14px] focus:outline-none focus:ring-2 focus:ring-apple-blue"
-              placeholder="e.g. 0.5kg, half a can"
-            />
+            <label className={labelCls}>Leftover</label>
+            <input value={leftover} onChange={(e) => setLeftover(e.target.value)} className={inputCls} placeholder="e.g. 0.5kg, half a can" />
           </div>
           <div>
-            <label className="block text-[12px] font-medium text-apple-text-secondary uppercase tracking-wider mb-1">
-              Expiry Date
-            </label>
-            <input
-              type="date"
-              value={expiryDate}
-              onChange={(e) => setExpiryDate(e.target.value)}
-              className="w-full border border-apple-border rounded-btn px-3 py-2 text-[14px] focus:outline-none focus:ring-2 focus:ring-apple-blue"
-            />
+            <label className={labelCls}>Expiry date</label>
+            <input type="date" value={expiryDate} onChange={(e) => setExpiryDate(e.target.value)} className={inputCls} />
           </div>
           <label className="flex items-center gap-3 cursor-pointer">
-            <input
-              type="checkbox"
-              checked={alwaysStocked}
-              onChange={(e) => setAlwaysStocked(e.target.checked)}
-              className="w-4 h-4 accent-apple-blue"
-            />
-            <span className="text-[14px] text-apple-text-primary">Always stocked</span>
+            <input type="checkbox" checked={alwaysStocked} onChange={(e) => setAlwaysStocked(e.target.checked)} className="w-4 h-4 accent-herb" />
+            <span className="text-[14px] text-ink">Always stocked</span>
           </label>
           <div className="flex gap-3 pt-2">
-            <button
-              type="button"
-              onClick={onClose}
-              className="flex-1 py-2 rounded-btn border border-apple-border text-[14px] text-apple-text-secondary hover:bg-apple-bg transition-colors"
-            >
+            <button type="button" onClick={onClose} className="flex-1 py-2 rounded-control border border-hairlineControl text-[14px] text-muted hover:bg-surfaceWarm transition-colors">
               Cancel
             </button>
-            <button
-              type="submit"
-              disabled={!name}
-              className="flex-1 py-2 rounded-btn bg-apple-blue text-white text-[14px] font-medium hover:bg-apple-blue-hover transition-colors disabled:opacity-40"
-            >
-              {item ? 'Save Changes' : 'Add Item'}
+            <button type="submit" disabled={!name} className="flex-1 py-2 rounded-control bg-herb text-white text-[14px] font-medium hover:bg-herb-ink transition-colors disabled:opacity-40">
+              {item ? 'Save changes' : 'Add item'}
             </button>
           </div>
         </form>

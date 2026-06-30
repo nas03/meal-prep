@@ -48,7 +48,9 @@ export function RecipeModal({ recipe, onClose, onSave }: Props) {
 
   useEffect(() => {
     nameRef.current?.focus();
-    function onKey(e: KeyboardEvent) { if (e.key === 'Escape') onClose(); }
+    function onKey(e: KeyboardEvent) {
+      if (e.key === 'Escape') onClose();
+    }
     document.addEventListener('keydown', onKey);
     return () => document.removeEventListener('keydown', onKey);
   }, [onClose]);
@@ -62,7 +64,7 @@ export function RecipeModal({ recipe, onClose, onSave }: Props) {
   }
 
   function updateIngredient(i: number, field: keyof Omit<RecipeIngredient, 'id'>, value: string | number) {
-    setIngredients((prev) => prev.map((ing, idx) => idx === i ? { ...ing, [field]: value } : ing));
+    setIngredients((prev) => prev.map((ing, idx) => (idx === i ? { ...ing, [field]: value } : ing)));
   }
 
   async function handleSave() {
@@ -94,52 +96,73 @@ export function RecipeModal({ recipe, onClose, onSave }: Props) {
     }
   }
 
-  const numInput = 'w-full text-[13px] bg-white/60 border border-white/60 rounded-btn px-3 py-2 focus:outline-none focus:ring-2 focus:ring-apple-blue';
+  const numInput =
+    'w-full text-[13px] bg-surface border border-hairlineControl rounded-control px-3 py-2 focus:outline-none focus:ring-2 focus:ring-herb';
+  const labelCls = 'text-[11px] font-bold uppercase tracking-[.06em] text-muted mb-1 block';
 
   return (
     <div className="fixed inset-0 z-50 flex items-start justify-center pt-12 pb-8 overflow-y-auto">
-      <div className="absolute inset-0 bg-black/25 backdrop-blur-sm" onClick={onClose} />
-      <div className="relative bg-white/80 backdrop-blur-2xl backdrop-saturate-[1.8] rounded-card shadow-glass-lg border border-white/50 w-[580px] p-7">
+      <div className="absolute inset-0 bg-ink/40 backdrop-blur-sm" onClick={onClose} />
+      <div className="relative bg-surfaceWarmLight rounded-card shadow-modal border border-hairlineControl w-[580px] p-7">
         <div className="flex items-center justify-between mb-5">
-          <h3 className="text-[17px] font-semibold text-apple-text-primary">{recipe ? 'Edit Recipe' : 'New Recipe'}</h3>
-          <button onClick={onClose} className="w-7 h-7 flex items-center justify-center rounded-full bg-black/8 hover:bg-black/12 text-apple-text-secondary transition-colors">
-            <svg width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.5" strokeLinecap="round"><line x1="18" y1="6" x2="6" y2="18"/><line x1="6" y1="6" x2="18" y2="18"/></svg>
+          <h3 className="font-display text-[20px] font-medium text-ink">{recipe ? 'Edit recipe' : 'New recipe'}</h3>
+          <button
+            onClick={onClose}
+            className="w-7 h-7 grid place-items-center rounded-full bg-hairlineRow hover:bg-hairlineControl text-muted transition-colors"
+          >
+            <svg width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.5" strokeLinecap="round">
+              <line x1="18" y1="6" x2="6" y2="18" />
+              <line x1="6" y1="6" x2="18" y2="18" />
+            </svg>
           </button>
         </div>
 
-        {error && <p className="text-[12px] text-red-500 mb-3">{error}</p>}
+        {error && <p className="text-[12px] text-danger mb-3">{error}</p>}
 
         <div className="space-y-4">
           {/* Name + prep time + servings */}
           <div className="grid grid-cols-[1fr_100px_100px] gap-3">
             <div>
-              <label className="text-[11px] font-semibold text-apple-text-secondary uppercase tracking-wider mb-1 block">Name *</label>
+              <label className={labelCls}>Name *</label>
               <input ref={nameRef} value={name} onChange={(e) => setName(e.target.value)} className={numInput} placeholder="e.g. Chicken Rice Bowl" />
             </div>
             <div>
-              <label className="text-[11px] font-semibold text-apple-text-secondary uppercase tracking-wider mb-1 block">Prep (min)</label>
+              <label className={labelCls}>Prep (min)</label>
               <input value={prepTime} onChange={(e) => setPrepTime(e.target.value)} type="number" min="0" className={numInput} placeholder="30" />
             </div>
             <div>
-              <label className="text-[11px] font-semibold text-apple-text-secondary uppercase tracking-wider mb-1 block">Servings</label>
+              <label className={labelCls}>Servings</label>
               <input value={servings} onChange={(e) => setServings(e.target.value)} type="number" min="1" className={numInput} placeholder="1" />
             </div>
           </div>
 
           {/* Image URL */}
           <div>
-            <label className="text-[11px] font-semibold text-apple-text-secondary uppercase tracking-wider mb-1 block">Image URL (optional)</label>
+            <label className={labelCls}>Image URL (optional)</label>
             <input value={imageUrl} onChange={(e) => setImageUrl(e.target.value)} className={numInput} placeholder="https://…" />
           </div>
 
           {/* Macros */}
           <div>
-            <label className="text-[11px] font-semibold text-apple-text-secondary uppercase tracking-wider mb-1 block">Nutrition (per serving)</label>
+            <label className={labelCls}>Nutrition (per serving)</label>
             <div className="grid grid-cols-4 gap-2">
-              {[['Calories', calories, setCalories], ['Protein (g)', protein, setProtein], ['Carbs (g)', carbs, setCarbs], ['Fiber (g)', fiber, setFiber]].map(([label, val, setter]) => (
+              {[
+                ['Calories', calories, setCalories],
+                ['Protein (g)', protein, setProtein],
+                ['Carbs (g)', carbs, setCarbs],
+                ['Fiber (g)', fiber, setFiber],
+              ].map(([label, val, setter]) => (
                 <div key={label as string}>
-                  <label className="text-[11px] text-apple-text-secondary mb-1 block">{label as string}</label>
-                  <input value={val as string} onChange={(e) => (setter as (v: string) => void)(e.target.value)} type="number" min="0" step="0.1" className={numInput} placeholder="0" />
+                  <label className="text-[11px] text-muted mb-1 block">{label as string}</label>
+                  <input
+                    value={val as string}
+                    onChange={(e) => (setter as (v: string) => void)(e.target.value)}
+                    type="number"
+                    min="0"
+                    step="0.1"
+                    className={numInput}
+                    placeholder="0"
+                  />
                 </div>
               ))}
             </div>
@@ -147,33 +170,35 @@ export function RecipeModal({ recipe, onClose, onSave }: Props) {
 
           {/* Tags */}
           <div>
-            <label className="text-[11px] font-semibold text-apple-text-secondary uppercase tracking-wider mb-1 block">Tags (comma-separated)</label>
+            <label className={labelCls}>Tags (comma-separated)</label>
             <input value={tagsStr} onChange={(e) => setTagsStr(e.target.value)} className={numInput} placeholder="e.g. chicken, rice, meal-prep" />
           </div>
 
           {/* Instructions */}
           <div>
-            <label className="text-[11px] font-semibold text-apple-text-secondary uppercase tracking-wider mb-1 block">Instructions *</label>
+            <label className={labelCls}>Instructions *</label>
             <textarea
               value={instructions}
               onChange={(e) => setInstructions(e.target.value)}
               rows={4}
-              className="w-full text-[13px] bg-white/60 border border-white/60 rounded-btn px-3 py-2 focus:outline-none focus:ring-2 focus:ring-apple-blue resize-none"
+              className="w-full text-[13px] bg-surface border border-hairlineControl rounded-control px-3 py-2 focus:outline-none focus:ring-2 focus:ring-herb resize-none"
               placeholder="Step-by-step instructions…"
             />
           </div>
 
           {/* Notes */}
           <div>
-            <label className="text-[11px] font-semibold text-apple-text-secondary uppercase tracking-wider mb-1 block">Personal notes (optional)</label>
+            <label className={labelCls}>Personal notes (optional)</label>
             <input value={notes} onChange={(e) => setNotes(e.target.value)} className={numInput} placeholder="e.g. add chilli, doubles well" />
           </div>
 
           {/* Ingredients */}
           <div>
             <div className="flex items-center justify-between mb-2">
-              <label className="text-[11px] font-semibold text-apple-text-secondary uppercase tracking-wider">Ingredients</label>
-              <button onClick={addIngredient} className="text-[12px] text-apple-blue hover:text-apple-blue-hover">+ Add</button>
+              <label className={labelCls}>Ingredients</label>
+              <button onClick={addIngredient} className="text-[12px] font-medium text-herb hover:text-herb-ink">
+                + Add
+              </button>
             </div>
             <div className="space-y-2 max-h-48 overflow-y-auto pr-1">
               {ingredients.map((ing, i) => (
@@ -187,7 +212,9 @@ export function RecipeModal({ recipe, onClose, onSave }: Props) {
                   <input
                     value={ing.quantity}
                     onChange={(e) => updateIngredient(i, 'quantity', parseFloat(e.target.value) || 0)}
-                    type="number" min="0" step="0.1"
+                    type="number"
+                    min="0"
+                    step="0.1"
                     className={numInput}
                     placeholder="Qty"
                   />
@@ -197,24 +224,30 @@ export function RecipeModal({ recipe, onClose, onSave }: Props) {
                     className={numInput}
                     placeholder="Unit"
                   />
-                  <button onClick={() => removeIngredient(i)} className="w-7 h-7 flex items-center justify-center text-apple-text-secondary hover:text-red-500 transition-colors mt-0.5">
-                    <svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2"><line x1="18" y1="6" x2="6" y2="18"/><line x1="6" y1="6" x2="18" y2="18"/></svg>
+                  <button
+                    onClick={() => removeIngredient(i)}
+                    className="w-7 h-7 flex items-center justify-center text-muted hover:text-danger transition-colors mt-0.5"
+                  >
+                    <svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2">
+                      <line x1="18" y1="6" x2="6" y2="18" />
+                      <line x1="6" y1="6" x2="18" y2="18" />
+                    </svg>
                   </button>
                 </div>
               ))}
-              {ingredients.length === 0 && (
-                <p className="text-[12px] text-apple-text-secondary italic">No ingredients added.</p>
-              )}
+              {ingredients.length === 0 && <p className="text-[12px] text-muted italic">No ingredients added.</p>}
             </div>
           </div>
         </div>
 
         <div className="flex justify-end gap-2 mt-6">
-          <button onClick={onClose} className="px-4 py-2 text-[13px] text-apple-text-secondary hover:text-apple-text-primary">Cancel</button>
+          <button onClick={onClose} className="px-4 py-2 text-[13px] text-muted hover:text-ink">
+            Cancel
+          </button>
           <button
             onClick={handleSave}
             disabled={saving}
-            className="px-5 py-2 text-[13px] bg-apple-blue text-white rounded-btn hover:bg-apple-blue-hover shadow-glass-btn disabled:opacity-50 transition-colors"
+            className="px-5 py-2 text-[13px] bg-herb text-white rounded-control shadow-btn hover:bg-herb-ink disabled:opacity-50 transition-colors"
           >
             {saving ? 'Saving…' : recipe ? 'Save changes' : 'Create recipe'}
           </button>

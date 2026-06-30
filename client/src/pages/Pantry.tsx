@@ -2,6 +2,7 @@ import { useEffect, useMemo, useState } from 'react';
 import { api, MealPlanSummary, PantryItem } from '../api/client';
 import { PantryTable, daysUntil, EXPIRY_SOON_DAYS } from '../components/PantryTable';
 import { PantryModal } from '../components/PantryModal';
+import { PlusIcon, TrashIcon } from '../components/icons';
 
 const CATEGORIES = ['All', 'Staples', 'Spices', 'Proteins', 'Vegetables', 'Dairy', 'Canned goods', 'Other'];
 
@@ -22,7 +23,6 @@ export function Pantry() {
     api.mealPlans.list().then((plans) => setActivePlan(plans[0] ?? null)).catch(console.error);
   }, []);
 
-  // Count of items expiring within the threshold (or already expired)
   const expiringCount = useMemo(
     () => items.filter((i) => i.expiryDate && daysUntil(i.expiryDate) <= EXPIRY_SOON_DAYS).length,
     [items]
@@ -35,8 +35,6 @@ export function Pantry() {
       const matchesExpiring = !expiringOnly || (item.expiryDate != null && daysUntil(item.expiryDate) <= EXPIRY_SOON_DAYS);
       return matchesSearch && matchesCategory && matchesExpiring;
     });
-    // When filtering to expiring items, surface the soonest first. Otherwise keep
-    // the server's default order (always-stocked first, then alphabetical).
     if (!expiringOnly) return list;
     return [...list].sort((a, b) => {
       if (a.expiryDate && b.expiryDate) return daysUntil(a.expiryDate) - daysUntil(b.expiryDate);
@@ -81,12 +79,10 @@ export function Pantry() {
     setSelectedIds((prev) => {
       const allSelected = filtered.length > 0 && filtered.every((i) => prev.has(i.id));
       if (allSelected) {
-        // deselect the currently-filtered items
         const next = new Set(prev);
         filtered.forEach((i) => next.delete(i.id));
         return next;
       }
-      // select all currently-filtered items
       const next = new Set(prev);
       filtered.forEach((i) => next.add(i.id));
       return next;
@@ -103,7 +99,6 @@ export function Pantry() {
       setItems((prev) => prev.filter((i) => !selectedIds.has(i.id)));
       setSelectedIds(new Set());
     } catch {
-      // refresh from server to reflect whatever succeeded
       api.pantry.list().then(setItems).catch(console.error);
     } finally {
       setDeleting(false);
@@ -132,85 +127,87 @@ export function Pantry() {
   }
 
   return (
-    <div className="flex flex-col h-screen">
-      {/* Top bar — glass, two rows */}
-      <div className="bg-white/60 backdrop-blur-xl backdrop-saturate-[1.75] border-b border-white/40 shadow-glass-md">
-        {/* Row 1: search + add button */}
-        <div className="flex items-center gap-3 px-6 pt-4 pb-2">
-          <input
-            type="search"
-            placeholder="Search pantry…"
-            value={search}
-            onChange={(e) => setSearch(e.target.value)}
-            className="text-[13px] border border-white/50 bg-white/60 rounded-btn px-3 py-1.5 focus:outline-none focus:ring-2 focus:ring-apple-blue w-52"
-          />
-          <div className="ml-auto flex items-center gap-2">
-            {selectedIds.size > 0 && (
-              <button
-                onClick={handleBatchDelete}
-                disabled={deleting}
-                className="flex items-center gap-1.5 px-4 py-1.5 bg-red-500 text-white text-[13px] font-medium rounded-btn hover:bg-red-600 shadow-glass-btn transition-colors whitespace-nowrap disabled:opacity-50"
-              >
-                <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round">
-                  <polyline points="3 6 5 6 21 6" />
-                  <path d="M19 6l-1 14a2 2 0 01-2 2H8a2 2 0 01-2-2L5 6" />
-                </svg>
-                {deleting ? 'Deleting…' : `Delete ${selectedIds.size} selected`}
-              </button>
-            )}
-            {movedCount > 0 && (
-              <span className="text-[12px] text-green-600 bg-green-50 px-2.5 py-1 rounded-pill border border-green-200 whitespace-nowrap">
-                {movedCount} added to grocery list ✓
-              </span>
-            )}
-            {!activePlan && (
-              <span className="text-[12px] text-apple-text-secondary italic">No active plan</span>
-            )}
-            <button
-              onClick={() => setModalItem(null)}
-              className="px-4 py-1.5 bg-apple-blue text-white text-[13px] font-medium rounded-btn hover:bg-apple-blue-hover shadow-glass-btn transition-colors whitespace-nowrap"
-            >
-              + Add Item
-            </button>
-          </div>
+    <div className="mx-auto max-w-[1080px] px-6 nav:px-10 pt-8 pb-16">
+      {/* Header */}
+      <div className="flex items-end justify-between gap-4 mb-5">
+        <div>
+          <div className="text-[12px] font-semibold uppercase tracking-[.14em] text-terra mb-1">Your shelves</div>
+          <h1 className="font-display text-[34px] font-medium tracking-tight text-ink leading-none">Pantry</h1>
         </div>
-        {/* Row 2: category filters + expiring toggle */}
-        <div className="flex items-center gap-1.5 px-6 pb-3 flex-wrap">
-          {CATEGORIES.map((c) => (
+        <button
+          onClick={() => setModalItem(null)}
+          className="flex items-center gap-1.5 text-[13px] font-medium bg-herb text-white rounded-control shadow-btn px-3.5 py-2 hover:bg-herb-ink transition-colors"
+        >
+          <PlusIcon size={15} /> Add item
+        </button>
+      </div>
+
+      {/* Controls */}
+      <div className="flex items-center gap-3 flex-wrap mb-3">
+        <input
+          type="search"
+          placeholder="Search pantry…"
+          value={search}
+          onChange={(e) => setSearch(e.target.value)}
+          className="text-[13px] border border-hairlineControl bg-surface rounded-control px-3 py-1.5 focus:outline-none focus:ring-2 focus:ring-herb w-52"
+        />
+        <div className="ml-auto flex items-center gap-2">
+          {selectedIds.size > 0 && (
             <button
-              key={c}
-              onClick={() => setCategory(c)}
-              className={`text-[12px] px-3 py-1 rounded-pill border transition-colors ${
-                category === c
-                  ? 'bg-apple-blue text-white border-apple-blue shadow-glass-btn'
-                  : 'border-white/50 bg-white/40 text-apple-text-secondary hover:border-apple-blue hover:text-apple-blue'
-              }`}
+              onClick={handleBatchDelete}
+              disabled={deleting}
+              className="flex items-center gap-1.5 px-3.5 py-2 bg-danger text-white text-[13px] font-medium rounded-control hover:opacity-90 transition-opacity disabled:opacity-50"
             >
-              {c}
-            </button>
-          ))}
-          {expiringCount > 0 && (
-            <button
-              onClick={() => setExpiringOnly((v) => !v)}
-              className={`ml-1 flex items-center gap-1 text-[12px] px-3 py-1 rounded-pill border transition-colors ${
-                expiringOnly
-                  ? 'bg-orange-500 text-white border-orange-500 shadow-glass-btn'
-                  : 'border-orange-200 bg-orange-50 text-orange-700 hover:border-orange-400'
-              }`}
-              title={`Items expiring within ${EXPIRY_SOON_DAYS} days`}
-            >
-              <svg width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round">
-                <path d="M10.29 3.86L1.82 18a2 2 0 001.71 3h16.94a2 2 0 001.71-3L13.71 3.86a2 2 0 00-3.42 0z" />
-                <line x1="12" y1="9" x2="12" y2="13" /><line x1="12" y1="17" x2="12.01" y2="17" />
-              </svg>
-              Expiring soon ({expiringCount})
+              <TrashIcon size={14} />
+              {deleting ? 'Deleting…' : `Delete ${selectedIds.size} selected`}
             </button>
           )}
+          {movedCount > 0 && (
+            <span className="text-[12px] text-herb bg-herb-soft px-2.5 py-1 rounded-pill border border-herb-soft">
+              {movedCount} added to grocery list ✓
+            </span>
+          )}
+          {!activePlan && <span className="text-[12px] text-muted italic">No active plan</span>}
         </div>
       </div>
 
+      {/* Category chips + expiring toggle */}
+      <div className="flex items-center gap-1.5 flex-wrap mb-5">
+        {CATEGORIES.map((c) => (
+          <button
+            key={c}
+            onClick={() => setCategory(c)}
+            className={`text-[12px] px-3 py-1.5 rounded-pill border transition-colors ${
+              category === c
+                ? 'bg-herb text-white border-herb'
+                : 'border-hairlineControl bg-surface text-muted hover:text-herb hover:border-herb'
+            }`}
+          >
+            {c}
+          </button>
+        ))}
+        {expiringCount > 0 && (
+          <button
+            onClick={() => setExpiringOnly((v) => !v)}
+            className={`ml-1 flex items-center gap-1 text-[12px] px-3 py-1.5 rounded-pill border transition-colors ${
+              expiringOnly
+                ? 'bg-orange-500 text-white border-orange-500'
+                : 'border-orange-200 bg-orange-50 text-orange-700 hover:border-orange-400'
+            }`}
+            title={`Items expiring within ${EXPIRY_SOON_DAYS} days`}
+          >
+            <svg width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round">
+              <path d="M10.29 3.86L1.82 18a2 2 0 001.71 3h16.94a2 2 0 001.71-3L13.71 3.86a2 2 0 00-3.42 0z" />
+              <line x1="12" y1="9" x2="12" y2="13" />
+              <line x1="12" y1="17" x2="12.01" y2="17" />
+            </svg>
+            Expiring soon ({expiringCount})
+          </button>
+        )}
+      </div>
+
       {/* Table */}
-      <div className="flex-1 overflow-y-auto bg-white/30 backdrop-blur-sm">
+      <div className="bg-surface rounded-card shadow-card overflow-hidden">
         <PantryTable
           items={filtered}
           onEdit={(item) => setModalItem(item)}
@@ -224,11 +221,7 @@ export function Pantry() {
       </div>
 
       {modalItem !== undefined && (
-        <PantryModal
-          item={modalItem}
-          onSave={handleSave}
-          onClose={() => setModalItem(undefined)}
-        />
+        <PantryModal item={modalItem} onSave={handleSave} onClose={() => setModalItem(undefined)} />
       )}
     </div>
   );
