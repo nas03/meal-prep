@@ -8,3 +8,11 @@ createRoot(document.getElementById('root')!).render(
     <App />
   </StrictMode>
 );
+
+// Register the service worker for installability + offline grocery-list viewing.
+// Production only — skip in dev so HMR isn't shadowed by a cached shell.
+if (import.meta.env.PROD && 'serviceWorker' in navigator) {
+  window.addEventListener('load', () => {
+    navigator.serviceWorker.register('/sw.js').catch(() => { /* offline support is best-effort */ });
+  });
+}

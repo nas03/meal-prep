@@ -1,5 +1,35 @@
 const BASE = 'http://localhost:3001/api';
 
+// Mobile/LAN access token: captured once from ?token= into localStorage, then
+// sent on every request via the x-mealprep-token header. Empty on the desktop
+// (loopback), where the server doesn't require it.
+const TOKEN_KEY = 'meal-prep-lan-token';
+function readLanToken(): string | null {
+  try {
+    const fromUrl = new URLSearchParams(window.location.search).get('token');
+    if (fromUrl) {
+      localStorage.setItem(TOKEN_KEY, fromUrl);
+      return fromUrl;
+    }
+  } catch { /* not in a browser */ }
+  try {
+    return localStorage.getItem(TOKEN_KEY);
+  } catch {
+    return null;
+  }
+}
+const LAN_TOKEN = typeof window !== 'undefined' ? readLanToken() : null;
+function authHeaders(): Record<string, string> {
+  return LAN_TOKEN ? { 'x-mealprep-token': LAN_TOKEN } : {};
+}
+
+export interface LanInfo {
+  lan: boolean;
+  ips: string[];
+  port: number;
+  token: string | null;
+}
+
 export interface PantryItem {
   id: number;
   name: string;
@@ -94,7 +124,7 @@ export interface Profile {
 }
 
 async function get<T>(path: string): Promise<T> {
-  const res = await fetch(`${BASE}${path}`);
+  const res = await fetch(`${BASE}${path}`, { headers: authHeaders() });
   if (!res.ok) throw new Error(`GET ${path} failed: ${res.status}`);
   return res.json();
 }
@@ -102,7 +132,7 @@ async function get<T>(path: string): Promise<T> {
 async function post<T>(path: string, body: unknown): Promise<T> {
   const res = await fetch(`${BASE}${path}`, {
     method: 'POST',
-    headers: { 'Content-Type': 'application/json' },
+    headers: { ...authHeaders(), 'Content-Type': 'application/json' },
     body: JSON.stringify(body),
   });
   if (!res.ok) throw new Error(`POST ${path} failed: ${res.status}`);
@@ -112,7 +142,7 @@ async function post<T>(path: string, body: unknown): Promise<T> {
 async function put<T>(path: string, body: unknown): Promise<T> {
   const res = await fetch(`${BASE}${path}`, {
     method: 'PUT',
-    headers: { 'Content-Type': 'application/json' },
+    headers: { ...authHeaders(), 'Content-Type': 'application/json' },
     body: JSON.stringify(body),
   });
   if (!res.ok) throw new Error(`PUT ${path} failed: ${res.status}`);
@@ -122,7 +152,7 @@ async function put<T>(path: string, body: unknown): Promise<T> {
 async function patch<T>(path: string, body: unknown): Promise<T> {
   const res = await fetch(`${BASE}${path}`, {
     method: 'PATCH',
-    headers: { 'Content-Type': 'application/json' },
+    headers: { ...authHeaders(), 'Content-Type': 'application/json' },
     body: JSON.stringify(body),
   });
   if (!res.ok) throw new Error(`PATCH ${path} failed: ${res.status}`);
@@ -130,7 +160,7 @@ async function patch<T>(path: string, body: unknown): Promise<T> {
 }
 
 async function del(path: string): Promise<void> {
-  const res = await fetch(`${BASE}${path}`, { method: 'DELETE' });
+  const res = await fetch(`${BASE}${path}`, { method: 'DELETE', headers: authHeaders() });
   if (!res.ok) throw new Error(`DELETE ${path} failed: ${res.status}`);
 }
 
@@ -164,6 +194,16 @@ export const api = {
   profile: {
     get: () => get<Profile>('/profile'),
     update: (data: Omit<Profile, 'id'>) => put<Profile>('/profile', data),
+  },
+  data: {
+    exportSnapshot: () => get<unknown>('/export'),
+    importSnapshot: (snapshot: unknown, replace = false) =>
+      post<{ replaced: boolean; recipes: number; pantry: number; plansCreated: number }>(
+        `/import${replace ? '?replace=true' : ''}`, snapshot
+      ),
+  },
+  system: {
+    lan: () => get<LanInfo>('/_lan'),
   },
   recipes: {
     list: () => get<Recipe[]>('/recipes'),
