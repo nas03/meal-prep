@@ -1,5 +1,4 @@
 import { useEffect, useState } from 'react';
-import { useNavigate } from 'react-router-dom';
 import QRCode from 'qrcode';
 import { useTimezone } from '../contexts/TimezoneContext';
 import { api, Profile, LanInfo } from '../api/client';
@@ -13,7 +12,6 @@ const ALL_TIMEZONES: string[] =
 type Tab = 'timezone' | 'diet' | 'data' | 'phone';
 
 export function SettingsModal({ onClose }: { onClose: () => void }) {
-  const navigate = useNavigate();
   const { timezone, setTimezone, detecting } = useTimezone();
   const [tab, setTab] = useState<Tab>('timezone');
   const [selected, setSelected] = useState(timezone);
@@ -323,30 +321,19 @@ export function SettingsModal({ onClose }: { onClose: () => void }) {
           </div>
         )}
 
-        <div className="flex items-center gap-2 mt-5">
-          <button
-            onClick={() => {
-              onClose();
-              navigate('/pantry');
-            }}
-            className="text-[12.5px] text-herb hover:text-herb-ink"
-          >
-            Open Pantry →
+        <div className="flex justify-end gap-2 mt-5">
+          <button onClick={onClose} className="px-4 py-2 text-[13px] text-muted hover:text-ink transition-colors">
+            Cancel
           </button>
-          <div className="ml-auto flex items-center gap-2">
-            <button onClick={onClose} className="px-4 py-2 text-[13px] text-muted hover:text-ink transition-colors">
-              Cancel
+          {tab !== 'data' && tab !== 'phone' && (
+            <button
+              onClick={handleSave}
+              disabled={savingDiet}
+              className="px-4 py-2 text-[13px] bg-herb text-white rounded-control shadow-btn hover:bg-herb-ink transition-colors disabled:opacity-50"
+            >
+              {savingDiet ? 'Saving…' : 'Save'}
             </button>
-            {tab !== 'data' && tab !== 'phone' && (
-              <button
-                onClick={handleSave}
-                disabled={savingDiet}
-                className="px-4 py-2 text-[13px] bg-herb text-white rounded-control shadow-btn hover:bg-herb-ink transition-colors disabled:opacity-50"
-              >
-                {savingDiet ? 'Saving…' : 'Save'}
-              </button>
-            )}
-          </div>
+          )}
         </div>
       </div>
     </div>

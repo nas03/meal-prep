@@ -36,6 +36,14 @@ export const BasketIcon = ({ className, size = 22 }: IconProps) => (
   </svg>
 );
 
+export const PantryIcon = ({ className, size = 22 }: IconProps) => (
+  <svg {...base(size, className)}>
+    <rect x="3" y="3" width="18" height="18" rx="2" />
+    <line x1="3" y1="9" x2="21" y2="9" />
+    <line x1="3" y1="15" x2="21" y2="15" />
+  </svg>
+);
+
 export const BookIcon = ({ className, size = 22 }: IconProps) => (
   <svg {...base(size, className)}>
     <path d="M4 19.5A2.5 2.5 0 016.5 17H20" />

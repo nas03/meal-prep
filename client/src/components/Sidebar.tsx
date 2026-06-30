@@ -5,6 +5,7 @@ import {
   SunIcon,
   CalendarIcon,
   BasketIcon,
+  PantryIcon,
   BookIcon,
   ChartIcon,
   GearIcon,
@@ -15,6 +16,7 @@ const NAV = [
   { to: '/', label: 'Today', icon: SunIcon, end: true },
   { to: '/week', label: 'Week', icon: CalendarIcon, end: false },
   { to: '/shop', label: 'Shop', icon: BasketIcon, end: false },
+  { to: '/pantry', label: 'Pantry', icon: PantryIcon, end: false },
   { to: '/recipes', label: 'Recipes', icon: BookIcon, end: false },
   { to: '/insights', label: 'Insights', icon: ChartIcon, end: false },
 ];
@@ -74,7 +76,7 @@ export function Sidebar() {
       </header>
 
       {/* Mobile bottom tab bar (<760px) */}
-      <nav className="nav:hidden fixed bottom-0 inset-x-0 z-30 grid grid-cols-5 bg-surfaceWarm border-t border-hairline">
+      <nav className="nav:hidden fixed bottom-0 inset-x-0 z-30 grid grid-cols-6 bg-surfaceWarm border-t border-hairline">
         {NAV.map(({ to, label, icon: Icon, end }) => (
           <NavLink
             key={to}
