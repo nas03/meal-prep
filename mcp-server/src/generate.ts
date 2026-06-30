@@ -31,6 +31,37 @@ export function sumGroceryTotal(items: Array<{ estimatedPrice?: number; quantity
   return items.reduce((sum, g) => sum + (Number(g.estimatedPrice) || 0) * quantityMultiplier(g.quantity), 0);
 }
 
+// ── Pantry expiry helpers (mirror client/src/lib date logic) ──────────────────
+
+export const EXPIRY_SOON_DAYS = 5;
+
+export interface PantryLike {
+  name: string;
+  leftover?: string | null;
+  expiryDate?: string | null;
+  alwaysStocked?: boolean;
+}
+
+/** Whole days from `now` to `dateStr` (negative = already past). `now` injected for tests. */
+export function daysUntil(dateStr: string, now: Date): number {
+  const start = new Date(now);
+  start.setHours(0, 0, 0, 0);
+  const target = new Date(dateStr);
+  target.setHours(0, 0, 0, 0);
+  return Math.round((target.getTime() - start.getTime()) / 86_400_000);
+}
+
+/** Items worth using up: partially-used (leftover) or expiring within `days`. Soonest first. */
+export function selectExpiring(pantry: PantryLike[], now: Date, days = EXPIRY_SOON_DAYS): PantryLike[] {
+  return pantry
+    .filter((p) => !p.alwaysStocked && (Boolean(p.leftover) || (p.expiryDate ? daysUntil(p.expiryDate, now) <= days : false)))
+    .sort((a, b) => {
+      const da = a.expiryDate ? daysUntil(a.expiryDate, now) : Number.POSITIVE_INFINITY;
+      const db = b.expiryDate ? daysUntil(b.expiryDate, now) : Number.POSITIVE_INFINITY;
+      return da - db;
+    });
+}
+
 // ── Forced tool-use generation ───────────────────────────────────────────────
 
 /** Minimal chat-client surface — the real `Anthropic` satisfies this structurally. */
@@ -46,11 +77,45 @@ export interface ChatClient {
   };
 }
 
+/** True for transient errors worth retrying (network blips, rate limits, overload). */
+export function isTransient(err: unknown): boolean {
+  const status = typeof err === 'object' && err !== null ? (err as { status?: unknown }).status : undefined;
+  if (typeof status === 'number' && [408, 409, 425, 429, 500, 502, 503, 504, 529].includes(status)) {
+    return true;
+  }
+  const msg = err instanceof Error ? err.message : String(err);
+  return /fetch failed|econnreset|econnrefused|enotfound|etimedout|timeout|timed out|overloaded|rate.?limit|service unavailable/i.test(msg);
+}
+
+/**
+ * Run `fn` up to `tries` times, retrying only transient errors (see
+ * `isTransient`) with backoff. Non-transient errors throw immediately. Backoff
+ * defaults to exponential (300ms × 2^attempt); pass `delay` for tests.
+ */
+export async function withRetry<T>(
+  fn: () => Promise<T>,
+  opts: { tries: number; delay?: (attempt: number) => number }
+): Promise<T> {
+  const delay = opts.delay ?? ((attempt: number) => 300 * 2 ** attempt);
+  let lastErr: unknown;
+  for (let attempt = 0; attempt < opts.tries; attempt++) {
+    try {
+      return await fn();
+    } catch (err) {
+      lastErr = err;
+      if (attempt === opts.tries - 1 || !isTransient(err)) throw err;
+      await new Promise((r) => setTimeout(r, delay(attempt)));
+    }
+  }
+  throw lastErr;
+}
+
 /**
  * Generate structured JSON from Claude by FORCING a single tool call. Far more
  * robust than prompt-and-parse: the model must emit a tool_use block whose
  * `input` conforms to `schema`, so there's no markdown-fence or prose-prefixed
- * JSON to mis-parse, and no truncated-JSON parse failure.
+ * JSON to mis-parse, and no truncated-JSON parse failure. Retries transient
+ * API/transport errors (default 3 tries).
  */
 export async function callClaudeForJson<T>(
   client: ChatClient,
@@ -61,15 +126,19 @@ export async function callClaudeForJson<T>(
     toolName: string;
     toolDescription: string;
     schema: object;
+    tries?: number;
   }
 ): Promise<T> {
-  const message = await client.messages.create({
-    model: opts.model,
-    max_tokens: opts.maxTokens,
-    messages: [{ role: 'user', content: opts.prompt }],
-    tools: [{ name: opts.toolName, description: opts.toolDescription, input_schema: opts.schema }],
-    tool_choice: { type: 'tool', name: opts.toolName },
-  });
+  const message = await withRetry(
+    () => client.messages.create({
+      model: opts.model,
+      max_tokens: opts.maxTokens,
+      messages: [{ role: 'user', content: opts.prompt }],
+      tools: [{ name: opts.toolName, description: opts.toolDescription, input_schema: opts.schema }],
+      tool_choice: { type: 'tool', name: opts.toolName },
+    }),
+    { tries: opts.tries ?? 3 }
+  );
 
   const toolUse = message.content.find((b) => b.type === 'tool_use');
   if (!toolUse || toolUse.input === undefined || toolUse.input === null) {
@@ -165,5 +234,60 @@ export const RECIPE_TOOL_SCHEMA = {
     carbs: { type: 'number' },
     calories: { type: 'number' },
     tags: { type: 'array', items: { type: 'string' } },
+  },
+};
+
+export const SUGGEST_TOOL_SCHEMA = {
+  type: 'object',
+  required: ['suggestions'],
+  properties: {
+    suggestions: {
+      type: 'array',
+      items: {
+        type: 'object',
+        required: ['useUp', 'recipeName', 'why'],
+        properties: {
+          useUp: { type: 'string', description: 'The pantry item (or leftover) being used up' },
+          recipeName: { type: 'string', description: 'A recipe name that uses it' },
+          why: { type: 'string', description: 'One line on why it fits and how it uses the item up' },
+        },
+      },
+    },
+  },
+};
+
+// A single "set this meal slot to this recipe" change, returned by adjust_plan.
+export const PLAN_CHANGES_SCHEMA = {
+  type: 'object',
+  required: ['changes'],
+  properties: {
+    changes: {
+      type: 'array',
+      items: {
+        type: 'object',
+        required: ['day', 'slot', 'recipeName'],
+        properties: {
+          day: { type: 'number', description: '1-based day number in the plan' },
+          slot: { type: 'string', enum: ['lunch', 'dinner'] },
+          recipeName: { type: 'string', description: 'The recipe to put in this slot' },
+          recipe: {
+            description: 'Full recipe payload if this is a NEW recipe (omit if it already exists)',
+            type: 'object',
+            required: ['name', 'prepTime', 'instructions', 'ingredients', 'protein', 'fiber', 'carbs', 'calories', 'tags'],
+            properties: {
+              name: { type: 'string' },
+              prepTime: { type: 'number' },
+              instructions: { type: 'string' },
+              ingredients: { type: 'array', items: ingredientSchemaObject },
+              protein: { type: 'number' },
+              fiber: { type: 'number' },
+              carbs: { type: 'number' },
+              calories: { type: 'number' },
+              tags: { type: 'array', items: { type: 'string' } },
+            },
+          },
+        },
+      },
+    },
   },
 };

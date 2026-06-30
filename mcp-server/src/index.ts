@@ -17,9 +17,14 @@ import { z } from 'zod';
 import {
   callClaudeForJson,
   sumGroceryTotal,
+  selectExpiring,
+  EXPIRY_SOON_DAYS,
   PLAN_TOOL_SCHEMA,
   RECIPE_TOOL_SCHEMA,
+  SUGGEST_TOOL_SCHEMA,
+  PLAN_CHANGES_SCHEMA,
   type ChatClient,
+  type PantryLike,
 } from './generate.js';
 
 // ── Constants ────────────────────────────────────────────────────────────────
@@ -593,6 +598,135 @@ server.registerTool(
         body: JSON.stringify(updates),
       });
       return { content: [{ type: 'text', text: `Recipe id=${updated.id} ("${updated.name}") updated successfully.` }] };
+    } catch (err) {
+      return toolError(describeError(err));
+    }
+  }
+);
+
+// ── mealprep_suggest_for_expiring ─────────────────────────────────────────────
+
+server.registerTool(
+  'mealprep_suggest_for_expiring',
+  {
+    title: 'Suggest recipes for expiring pantry items',
+    description:
+      'Read the pantry, pick items expiring within ' + EXPIRY_SOON_DAYS + ' days or partially-used leftovers, ' +
+      'and ask Claude for concrete recipe ideas that use them up before they spoil. ' +
+      'Call this when the user wants to reduce food waste.\n\n' +
+      'Returns: { suggestions: [{ useUp, recipeName, why }] }.',
+    outputSchema: { suggestions: z.array(looseObject) },
+    annotations: { readOnlyHint: true, destructiveHint: false, idempotentHint: true, openWorldHint: true },
+  },
+  async () => {
+    try {
+      const pantry = await appFetch<PantryLike[]>('/pantry').catch(() => []);
+      const expiring = selectExpiring(pantry, new Date());
+      if (expiring.length === 0) {
+        return { content: [{ type: 'text', text: 'Nothing is expiring soon or partially used — no leftovers to use up right now.' }] };
+      }
+      const keyError = requireAnthropicKey();
+      if (keyError) return toolError(keyError);
+
+      const recipes = await appFetch<Array<{ name: string }>>('/recipes').catch(() => []);
+      const list = expiring
+        .map((p) => `${p.name}${p.leftover ? ` (${p.leftover} left)` : p.expiryDate ? ` (expires soon)` : ''}`)
+        .join(', ');
+      const known = recipes.map((r) => r.name).join(', ');
+      const prompt =
+        `The user wants to use up these at-risk pantry items before they spoil: ${list}.\n` +
+        `Recipes already saved in the app: ${known || 'none'}.\n` +
+        `For each at-risk item suggest ONE concrete recipe that uses it up. Prefer reusing a saved recipe ` +
+        `where one fits; otherwise propose a new one. Return the suggestions via the suggest_recipes tool.`;
+
+      const result = await callClaudeForJson<{ suggestions: Array<{ useUp: string; recipeName: string; why: string }> }>(
+        new Anthropic() as unknown as ChatClient,
+        {
+          model: GENERATION_MODEL, maxTokens: 2048, prompt,
+          toolName: 'suggest_recipes', toolDescription: 'Recipes that use up the at-risk pantry items.',
+          schema: SUGGEST_TOOL_SCHEMA,
+        }
+      );
+      const structured = { suggestions: result.suggestions ?? [] };
+      return {
+        content: [{ type: 'text', text: clampText(JSON.stringify(structured, null, 2), 'narrow to fewer items') }],
+        structuredContent: structured,
+      };
+    } catch (err) {
+      return toolError(describeError(err));
+    }
+  }
+);
+
+// ── mealprep_adjust_plan ──────────────────────────────────────────────────────
+
+server.registerTool(
+  'mealprep_adjust_plan',
+  {
+    title: 'Adjust a meal plan in natural language',
+    description:
+      'Apply a natural-language change to an existing plan, e.g. "make Wednesday dinner vegetarian", ' +
+      '"swap Friday lunch for something under 20 minutes", or "add more protein this week". ' +
+      'Use mealprep_get_recipes / the plan selector to find the planId first.\n\n' +
+      'Side effects: edits the plan in place (creating new recipes as needed). Returns a summary of changes applied.',
+    inputSchema: {
+      planId: z.number().int().describe('The plan to adjust'),
+      instruction: z.string().min(3).describe('The change in natural language, e.g. "make Thursday dinner vegetarian"'),
+    },
+    annotations: { readOnlyHint: false, destructiveHint: false, idempotentHint: false, openWorldHint: true },
+  },
+  async ({ planId, instruction }) => {
+    const keyError = requireAnthropicKey();
+    if (keyError) return toolError(keyError);
+    try {
+      const plan = await appFetch<{
+        weeks: number;
+        days: Array<{ dayNumber: number; lunch: { name: string } | null; dinner: { name: string } | null }>;
+      }>(`/meal-plans/${planId}`);
+      const recipes = await appFetch<Array<{ name: string; tags?: string }>>('/recipes').catch(() => []);
+
+      const summary = plan.days
+        .map((d) => `Day ${d.dayNumber}: lunch=${d.lunch?.name ?? '—'}, dinner=${d.dinner?.name ?? '—'}`)
+        .join('\n');
+      const known = recipes.map((r) => `${r.name}${r.tags ? ` (${r.tags})` : ''}`).join(', ');
+      const prompt =
+        `Current plan (${plan.weeks} week(s)):\n${summary}\n\n` +
+        `Known recipes: ${known || 'none'}.\n\n` +
+        `The user wants this change: "${instruction}".\n` +
+        `Decide which meal slots to change to satisfy it. For each changed slot set recipeName to an existing ` +
+        `recipe if one fits, otherwise include a full new recipe payload. Return ONLY the slots that should change.`;
+
+      const result = await callClaudeForJson<{
+        changes: Array<{ day: number; slot: 'lunch' | 'dinner'; recipeName: string; recipe?: Record<string, unknown> }>;
+      }>(new Anthropic() as unknown as ChatClient, {
+        model: GENERATION_MODEL, maxTokens: 4096, prompt,
+        toolName: 'adjust_plan', toolDescription: 'The meal-slot changes that satisfy the instruction.',
+        schema: PLAN_CHANGES_SCHEMA,
+      });
+
+      let applied = 0;
+      const errors: string[] = [];
+      for (const c of result.changes ?? []) {
+        try {
+          await appFetch(`/meal-plans/${planId}/day/${c.day}/slot/${c.slot}`, {
+            method: 'PATCH',
+            headers: { 'Content-Type': 'application/json' },
+            body: JSON.stringify({ recipeName: c.recipeName, recipe: c.recipe }),
+          });
+          applied++;
+        } catch (e) {
+          errors.push(`Day ${c.day} ${c.slot}: ${(e as Error).message}`);
+        }
+      }
+
+      return {
+        content: [{
+          type: 'text',
+          text: applied > 0
+            ? `Applied ${applied} change(s) to plan ${planId}.${errors.length ? ` (${errors.length} failed: ${errors.join('; ')})` : ''}`
+            : `No changes applied.${errors.length ? ` Errors: ${errors.join('; ')}` : ' The plan was left unchanged.'}`,
+        }],
+      };
     } catch (err) {
       return toolError(describeError(err));
     }
