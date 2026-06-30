@@ -140,6 +140,8 @@ Built with the modern MCP TypeScript SDK (`McpServer` + `registerTool`): Zod-val
 | `mealprep_generate_meal_plan` | Lower-level variant of `mealprep_plan_week` where the caller supplies `pantryItems` explicitly (instead of the tool reading the kitchen). Same generate-and-push pipeline. *(archives the active plan — destructive hint)* |
 | `mealprep_generate_recipe` | AI-generate a single recipe from a natural-language description and save it. |
 | `mealprep_edit_recipe` | Edit an existing recipe by id — partial fields including servings, rating, notes, and imageUrl; ingredients are a full replacement when provided. |
+| `mealprep_suggest_for_expiring` | Read the pantry, pick items expiring soon or partially-used leftovers, and ask Claude for recipe ideas that use them up before they spoil. *(read-only)* |
+| `mealprep_adjust_plan` | Apply a natural-language change to an existing plan ("make Wednesday dinner vegetarian", "add more protein this week") — Claude returns structured meal-slot swaps, applied in place. |
 
 ### Key Endpoints
 
@@ -157,6 +159,9 @@ Built with the modern MCP TypeScript SDK (`McpServer` + `registerTool`): Zod-val
 | `POST /api/pantry/consume` | Decrement pantry stock by a list of ingredients (used by "Cook"). |
 | `GET·POST·PUT·DELETE /api/recipes[/:id]` | Recipe CRUD. |
 | `GET·PUT /api/profile` | Read / upsert the single dietary profile. |
+| `PATCH /api/meal-plans/:id/day/:dayNumber/slot/:slot` | Set a meal slot to a recipe (find-or-create by name); used by `mealprep_adjust_plan`. |
+| `GET /api/export` · `POST /api/import[?replace=true]` | Full JSON backup / additive (or `replace`) restore. |
+| `GET /api/_lan` | Loopback-only: LAN IPs + access token (for the phone-access QR code). |
 
 **`POST /api/meal-plan` request body (abridged):**
 ```json
@@ -258,6 +263,16 @@ model Profile {                // single row, id always = 1
 - The generation prompt no longer instructs the (offline) generation model to "fetch live prices"; real prices are supplied by the orchestrating Claude via `currentDeals`.
 - Pantry "Cook" matching picks the tightest name match (`rice` decrements `Rice`, not `Rice flour`).
 - Server tests cover plan/grocery ownership, the single-active restore, and consume matching (26 tests); the client and MCP server gained unit tests for the shared pricing, recipe-step, date, and generation helpers.
+
+---
+
+## Mobile access & data (2026-06-28)
+
+- **Phone access (opt-in LAN + token).** The app is localhost-only by default. Start it with `MEAL_PREP_LAN=1` (e.g. `MEAL_PREP_LAN=1 meal-prep`, or `MEAL_PREP_LAN=1 npm run dev`) to bind `0.0.0.0`; non-loopback requests then require a random access token. Settings → **Phone** shows a QR code (`http://<lan-ip>/?token=…`) to open the app on your phone. A `HOST` env var overrides the bind address for advanced setups.
+- **Installable PWA.** A web manifest + service worker (using the app icon) let you "Add to Home Screen"; the worker caches the app shell and the last-loaded plan so the grocery list is still **viewable offline** at the supermarket. (Offline check/uncheck queuing is a known follow-up.)
+- **Responsive UI.** The meal-plan split panels stack on narrow screens with larger touch targets — a de-facto "shopping mode".
+- **Backup / restore.** Settings → **Data** exports a full JSON snapshot (recipes, pantry, plans, profile) and restores it — additive by default, or *replace* mode to wipe first.
+- **AI resilience.** Generation tools now **retry transient** Anthropic/network errors with backoff (forced structured output remains), so a momentary hiccup no longer kills a plan-week.
 
 ---
 
