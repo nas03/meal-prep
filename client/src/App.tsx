@@ -1,24 +1,40 @@
-import { createBrowserRouter, RouterProvider, Outlet } from 'react-router-dom';
+import { useEffect } from 'react';
+import { createBrowserRouter, RouterProvider, Outlet, useLocation } from 'react-router-dom';
 import { TimezoneProvider } from './contexts/TimezoneContext';
+import { PlanProvider } from './contexts/PlanContext';
 import { Sidebar } from './components/Sidebar';
-import { MealPlan } from './pages/MealPlan';
-import { Pantry } from './pages/Pantry';
+import { Today } from './pages/Today';
+import { Week } from './pages/Week';
+import { Shop } from './pages/Shop';
 import { Recipes } from './pages/Recipes';
 import { Insights } from './pages/Insights';
+import { Pantry } from './pages/Pantry';
+
+function ScrollToTop() {
+  const { pathname } = useLocation();
+  useEffect(() => {
+    window.scrollTo(0, 0);
+  }, [pathname]);
+  return null;
+}
 
 function Layout() {
   return (
-    <div
-      className="flex min-h-screen"
-      style={{
-        background: 'linear-gradient(135deg, #dbeafe 0%, #eff6ff 30%, #f0f9ff 60%, #ecfdf5 100%)',
-      }}
-    >
+    <div className="min-h-screen bg-paper">
       <Sidebar />
-      <main className="ml-14 flex-1 flex flex-col min-h-screen">
+      <ScrollToTop />
+      <main className="nav:ml-[92px] min-h-screen pb-24 nav:pb-0">
         <Outlet />
       </main>
     </div>
+  );
+}
+
+function PlanLayout() {
+  return (
+    <PlanProvider>
+      <Outlet />
+    </PlanProvider>
   );
 }
 
@@ -26,11 +42,18 @@ const router = createBrowserRouter([
   {
     element: <Layout />,
     children: [
-      { index: true, element: <MealPlan /> },
-      { path: 'pantry', element: <Pantry /> },
+      {
+        element: <PlanLayout />,
+        children: [
+          { index: true, element: <Today /> },
+          { path: 'week', element: <Week /> },
+          { path: 'shop', element: <Shop /> },
+        ],
+      },
       { path: 'recipes', element: <Recipes /> },
       { path: 'recipes/:id', element: <Recipes /> },
       { path: 'insights', element: <Insights /> },
+      { path: 'pantry', element: <Pantry /> },
     ],
   },
 ]);
