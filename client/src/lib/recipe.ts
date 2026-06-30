@@ -1,3 +1,5 @@
+import type { Recipe } from '../api/client';
+
 /**
  * Split recipe instructions into numbered steps without mangling decimal numbers
  * that appear mid-sentence (e.g. "Add 2.5 cups" must NOT split on the "2.").
@@ -22,4 +24,21 @@ export function parseSteps(instructions: string): string[] {
   }
 
   return lines.map(stripNumber).filter(Boolean);
+}
+
+/**
+ * Rescale an ingredient quantity for a new serving count. Rounds to 2 decimal
+ * places and drops trailing zeros (1.50 → "1.5", 2.00 → "2"). baseServings of 0
+ * is treated as 1 to avoid divide-by-zero.
+ */
+export function scaleQuantity(quantity: number, servings: number, baseServings: number): string {
+  const base = baseServings || 1;
+  const scaled = quantity * (servings / base);
+  return Number(scaled.toFixed(2)).toString();
+}
+
+/** "all" returns every recipe; otherwise recipes whose comma-tags include `tag`. */
+export function filterRecipesByTag(recipes: Recipe[], tag: string): Recipe[] {
+  if (tag === 'all') return recipes;
+  return recipes.filter((r) => r.tags.split(',').map((t) => t.trim()).includes(tag));
 }
