@@ -13,13 +13,17 @@ vi.mock('../lib/prisma', () => ({
     },
     recipe: {
       upsert: vi.fn(),
+      findUnique: vi.fn(),
+      create: vi.fn(),
     },
     meal: {
       create: vi.fn(),
+      update: vi.fn(),
     },
     day: {
       create: vi.fn(),
       findUnique: vi.fn(),
+      findFirst: vi.fn(),
       update: vi.fn(),
     },
     groceryItem: {
@@ -214,5 +218,47 @@ describe('DELETE /api/meal-plans/:id/groceries/:itemId', () => {
     vi.mocked(prisma.groceryItem.deleteMany).mockResolvedValue({ count: 0 });
     const res = await request(app).delete('/api/meal-plans/1/groceries/9');
     expect(res.status).toBe(204);
+  });
+});
+
+describe('PATCH /api/meal-plans/:id/day/:dayNumber/slot/:slot', () => {
+  beforeEach(() => {
+    vi.mocked(prisma.$transaction).mockImplementation((async (fn: any) => fn(prisma)) as any);
+  });
+
+  it('returns 400 for an invalid slot', async () => {
+    const res = await request(app).patch('/api/meal-plans/1/day/1/slot/snack').send({ recipeName: 'X' });
+    expect(res.status).toBe(400);
+  });
+
+  it('sets the slot to an existing recipe looked up by name', async () => {
+    vi.mocked(prisma.day.findFirst).mockResolvedValue({ id: 7, planId: 1, dayNumber: 1, lunchId: 10, dinnerId: 11 } as any);
+    vi.mocked(prisma.recipe.findUnique).mockResolvedValue({ id: 99 } as any);
+    vi.mocked(prisma.meal.update).mockResolvedValue({} as any);
+    const res = await request(app).patch('/api/meal-plans/1/day/1/slot/lunch').send({ recipeName: 'Tuna Pasta' });
+    expect(res.status).toBe(200);
+    expect(prisma.meal.update).toHaveBeenCalledWith(expect.objectContaining({
+      where: { id: 10 }, data: expect.objectContaining({ name: 'Tuna Pasta', recipeId: 99 }),
+    }));
+  });
+
+  it('creates the recipe when a full payload is given and it does not exist', async () => {
+    vi.mocked(prisma.day.findFirst).mockResolvedValue({ id: 7, planId: 1, dayNumber: 1, lunchId: 10, dinnerId: 11 } as any);
+    vi.mocked(prisma.recipe.findUnique).mockResolvedValue(null);
+    vi.mocked(prisma.recipe.create).mockResolvedValue({ id: 55 } as any);
+    vi.mocked(prisma.meal.update).mockResolvedValue({} as any);
+    const res = await request(app).patch('/api/meal-plans/1/day/1/slot/dinner').send({
+      recipeName: 'Veggie Bowl',
+      recipe: { name: 'Veggie Bowl', prepTime: 15, instructions: 'cook', ingredients: [], protein: 10, fiber: 8, carbs: 40, calories: 400, tags: ['veg'] },
+    });
+    expect(res.status).toBe(200);
+    expect(prisma.recipe.create).toHaveBeenCalled();
+    expect(prisma.meal.update).toHaveBeenCalledWith(expect.objectContaining({ where: { id: 11 }, data: expect.objectContaining({ recipeId: 55 }) }));
+  });
+
+  it('404 when the day does not exist', async () => {
+    vi.mocked(prisma.day.findFirst).mockResolvedValue(null);
+    const res = await request(app).patch('/api/meal-plans/1/day/9/slot/lunch').send({ recipeName: 'X' });
+    expect(res.status).toBe(404);
   });
 });

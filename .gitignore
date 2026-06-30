@@ -3,6 +3,7 @@ dist/
 .env
 !server/.env
 .DS_Store
+**/.lan-token
 prisma/dev.db
 **/prisma/dev.db
 **/prisma/dev.db-journal

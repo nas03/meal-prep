@@ -6,7 +6,9 @@ import pantryRouter from './routes/pantry';
 import mealPlanRouter from './routes/mealPlan';
 import recipesRouter from './routes/recipes';
 import profileRouter from './routes/profile';
+import dataRouter from './routes/data';
 import { HttpError } from './lib/http';
+import { lanHandler, loopbackOrToken, loadOrCreateToken } from './lib/mobile';
 
 // Built client lives at <repo>/client/dist. __dirname is server/dist (built) or
 // server/src (tsx) — both resolve to the same place via ../../client/dist.
@@ -22,10 +24,19 @@ export function createApp() {
   // Allow the local client on any port (Vite may fall back from 3000).
   app.use(cors({ origin: /^http:\/\/localhost:\d+$/ }));
   app.use(express.json({ limit: '10mb' }));
+
+  // Mobile/LAN access — opt-in via MEAL_PREP_LAN=1. Default stays localhost-only.
+  const LAN = process.env.MEAL_PREP_LAN === '1';
+  const lanPort = Number(process.env.PORT) || 3001;
+  const lanToken = LAN ? loadOrCreateToken() : null;
+  app.get('/api/_lan', lanHandler({ lan: LAN, port: lanPort, getToken: () => lanToken }));
+  if (LAN) app.use('/api', loopbackOrToken(() => lanToken));
+
   app.use('/api/pantry', pantryRouter);
   app.use('/api', mealPlanRouter);
   app.use('/api/recipes', recipesRouter);
   app.use('/api/profile', profileRouter);
+  app.use('/api', dataRouter);
 
   // Serve the built client (production / `meal-prep` launcher). Skipped in dev,
   // where Vite serves the client on its own port. API routes are registered

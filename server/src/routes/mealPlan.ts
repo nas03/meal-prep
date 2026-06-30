@@ -236,6 +236,54 @@ router.delete('/meal-plans/:id/groceries/:itemId', asyncHandler(async (req: Requ
   res.status(204).send();
 }));
 
+// PATCH /meal-plans/:id/day/:dayNumber/slot/:slot — set a meal slot to a recipe.
+// Body: { recipeName, recipe? }. If `recipe` is given and the name is new it is
+// created; the slot's meal is then pointed at that recipe (find-or-create by name).
+router.patch('/meal-plans/:id/day/:dayNumber/slot/:slot', asyncHandler(async (req: Request, res: Response) => {
+  const planId = parseId(req.params.id);
+  const dayNumber = Number(req.params.dayNumber);
+  const slot = req.params.slot;
+  if (!Number.isInteger(dayNumber) || dayNumber < 1) throw new HttpError(400, 'Invalid dayNumber');
+  if (slot !== 'lunch' && slot !== 'dinner') throw new HttpError(400, 'slot must be "lunch" or "dinner"');
+  const { recipeName, recipe } = req.body ?? {};
+  if (!recipeName || typeof recipeName !== 'string') throw new HttpError(400, 'recipeName is required');
+
+  const result = await prisma.$transaction(async (tx) => {
+    const day = await tx.day.findFirst({ where: { planId, dayNumber } });
+    if (!day) throw new HttpError(404, 'Day not found');
+
+    let recipeId: number | null;
+    let existing = await tx.recipe.findUnique({ where: { name: recipeName } });
+    if (!existing && recipe) {
+      existing = await tx.recipe.create({
+        data: {
+          name: recipe.name ?? recipeName,
+          prepTime: recipe.prepTime ?? 0,
+          instructions: recipe.instructions ?? '',
+          protein: recipe.protein ?? 0,
+          fiber: recipe.fiber ?? 0,
+          carbs: recipe.carbs ?? 0,
+          calories: recipe.calories ?? 0,
+          tags: Array.isArray(recipe.tags) ? recipe.tags.join(',') : (recipe.tags ?? ''),
+          ingredients: { create: (recipe.ingredients ?? []).map((ing: { name: string; quantity: number; unit: string }) => ({ name: ing.name, quantity: ing.quantity, unit: ing.unit })) },
+        },
+      });
+    }
+    recipeId = existing?.id ?? null;
+
+    const mealId = slot === 'lunch' ? day.lunchId : day.dinnerId;
+    if (mealId) {
+      await tx.meal.update({ where: { id: mealId }, data: { name: recipeName, recipeId } });
+    } else {
+      const meal = await tx.meal.create({ data: { name: recipeName, recipeId } });
+      await tx.day.update({ where: { id: day.id }, data: slot === 'lunch' ? { lunchId: meal.id } : { dinnerId: meal.id } });
+    }
+    return { dayNumber, slot, recipeName, recipeId };
+  });
+
+  res.json(result);
+}));
+
 // DELETE /meal-plans/:id — permanently delete a plan
 router.delete('/meal-plans/:id', asyncHandler(async (req: Request, res: Response) => {
   const id = parseId(req.params.id);
