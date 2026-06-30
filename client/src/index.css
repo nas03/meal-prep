@@ -4,9 +4,9 @@
 
 @layer base {
   body {
-    background-color: #f5f5f7;
-    color: #1d1d1f;
-    font-family: -apple-system, BlinkMacSystemFont, 'SF Pro Display', sans-serif;
+    background-color: #F4F0E7;
+    color: #221F1A;
+    font-family: 'Hanken Grotesk', system-ui, sans-serif;
     -webkit-font-smoothing: antialiased;
   }
 }
