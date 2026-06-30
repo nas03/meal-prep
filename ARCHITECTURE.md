@@ -11,6 +11,11 @@ recipes, and review cost insights.
 > smaller app (2 MCP tools, no AI generation, no history/insights); the code has
 > since grown well beyond it. This document supersedes the spec's architecture
 > section. `REQUIREMENTS.md` remains the authoritative feature list.
+>
+> **Roadmap (2026-07-01):** a hosted **multi-user SaaS migration** is planned —
+> see
+> [`docs/superpowers/specs/2026-07-01-multi-user-saas-migration-design.md`](docs/superpowers/specs/2026-07-01-multi-user-saas-migration-design.md).
+> The local-first architecture below remains accurate for the present code.
 
 ---
 
@@ -28,8 +33,9 @@ launcher:
                 │ stdio (JSON-RPC over MCP)
 ┌───────────────▼──────────────────────────────────────────────┐
 │  mcp-server/   Node + TypeScript, stdio transport              │
-│  • 8 `mealprep_*` tools (read pantry/recipes/profile,         │
-│    push/generate plans, generate/edit recipes)                │
+│  • 10 `mealprep_*` tools (pantry/recipes/profile reads,      │
+│    plan push/generate, recipe gen/edit, expiring-use ideas,  │
+│    natural-language plan edits)                              │
 │  • generation tools call the Anthropic API (@anthropic-ai/sdk)│
 │  • thin HTTP bridge to the REST API on :3001                  │
 └───────────────┬──────────────────────────────────────────────┘
@@ -164,6 +170,8 @@ with `readOnlyHint`/`destructiveHint`/`idempotentHint`):
 | `mealprep_plan_week` ⭐ | write+AI | one-shot: reads kitchen, generates, pushes, archives |
 | `mealprep_generate_recipe` | write+AI | one recipe from a description |
 | `mealprep_edit_recipe` | write | partial update, idempotent |
+| `mealprep_suggest_for_expiring` | read+AI | recipe ideas for soon-to-expire / leftover pantry items |
+| `mealprep_adjust_plan` | write+AI | natural-language plan edit → structured meal-slot swaps, applied in place |
 
 **Generation pipeline** (`generateAndPushPlan`, `index.ts:165`) — order matters
 for safety:
@@ -262,10 +270,23 @@ target), so the invariant holds even for direct API callers.
 
 | Resource | Methods |
 |---|---|
-| Meal plans | `POST /api/meal-plan`, `GET /api/meal-plans[?history=]`, `GET/PATCH/DELETE /api/meal-plans/:id`, `…/archive`, `…/restore`, `…/swap-meals`, `…/groceries[/:itemId]` |
+| Meal plans | `POST /api/meal-plan`, `GET /api/meal-plans[?history=]`, `GET/PATCH/DELETE /api/meal-plans/:id`, `…/archive`, `…/restore`, `…/swap-meals`, `…/groceries[/:itemId]`, `PATCH …/day/:day/slot/:slot` |
 | Pantry | `GET/POST /api/pantry`, `PUT/DELETE /api/pantry/:id`, `POST /api/pantry/consume` |
 | Recipes | `GET/POST /api/recipes`, `GET/PUT/DELETE /api/recipes/:id` |
 | Profile | `GET/PUT /api/profile` |
+| Data | `GET /api/export`, `POST /api/import[?replace=true]` (backup / restore) |
+| System | `GET /api/_lan` (loopback-only: LAN IPs + access token) |
+
+### Mobile / PWA
+
+The app is **localhost-only by default**. Opt into phone access with
+`MEAL_PREP_LAN=1` (binds `0.0.0.0`); non-loopback requests then require the
+random access token surfaced by `GET /api/_lan`. The desktop renders a QR code
+(Settings → Phone) for `http://<lan-ip>/?token=…`. A web manifest + service
+worker make the app installable and keep the last plan viewable offline; the
+client captures `?token` into `localStorage` and sends `x-mealprep-token` on
+every request. **Note:** the API stays same-origin (client served from `:3001`),
+so no CORS change was needed for the LAN case.
 
 SPA fallback (`app.ts:37`) serves `index.html` for any non-`/api` GET so deep
 links like `/recipes/:id` work on refresh.

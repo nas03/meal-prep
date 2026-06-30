@@ -20,6 +20,7 @@ meal-prep
 Flags:
 - `meal-prep --rebuild` — force a fresh client + server build (run this after pulling code changes).
 - `meal-prep --no-open` — start without opening a browser.
+- `MEAL_PREP_LAN=1 meal-prep` — also expose the app on your Wi-Fi so you can open it on your phone (Settings → Phone shows a QR code). Off by default; non-loopback requests need the access token. The app is installable as a PWA and keeps your grocery list viewable offline.
 
 > The first run builds the client and server (~10–40s); later runs start in ~1s.
 > To remove the global command later: `npm unlink -g meal-prep`.
@@ -128,3 +129,10 @@ meal-prep/
 | DELETE | `/api/pantry/:id` | Delete pantry item |
 | GET | `/api/recipes` | List recipes |
 | GET | `/api/recipes/:id` | Get recipe with ingredients |
+
+## Roadmap
+
+The app is local-first and single-user today. A hosted **multi-user SaaS**
+migration (Postgres, real auth, per-user data, containerized deploy) is planned —
+see [`docs/superpowers/specs/2026-07-01-multi-user-saas-migration-design.md`](docs/superpowers/specs/2026-07-01-multi-user-saas-migration-design.md)
+for the architecture and phased roadmap.
