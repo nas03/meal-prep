@@ -1,0 +1,1024 @@
+<!DOCTYPE html>
+<html>
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<script src="./support.js"></script>
+</head>
+<body>
+<x-dc>
+<helmet>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link href="https://fonts.googleapis.com/css2?family=Newsreader:opsz,wght@6..72,400;6..72,500;6..72,600&family=Hanken+Grotesque:wght@400;500;600;700&display=swap" rel="stylesheet">
+<style>
+  * { box-sizing: border-box; }
+  html, body { margin: 0; padding: 0; }
+  body { font-family: 'Hanken Grotesque', system-ui, sans-serif; -webkit-font-smoothing: antialiased; }
+  ::-webkit-scrollbar { width: 9px; height: 9px; }
+  ::-webkit-scrollbar-thumb { background: #d8d0bf; border-radius: 9px; border: 2px solid transparent; background-clip: content-box; }
+  ::-webkit-scrollbar-track { background: transparent; }
+  @keyframes mp-rise { from { opacity: 0; transform: translate(-50%, 12px); } to { opacity: 1; transform: translate(-50%, 0); } }
+  image-slot { display: block; }
+</style>
+<script src="image-slot.js"></script>
+</helmet>
+
+<div style="height:100vh; display:flex; background:#F4F0E7; color:#221F1A; overflow:hidden">
+
+  <!-- ===================== DESKTOP RAIL ===================== -->
+  <aside style="{{ railWrapStyle }}">
+    <div style="display:flex; align-items:center; justify-content:center; width:40px; height:40px; border-radius:13px; background:#2E6B4A; margin-bottom:22px; box-shadow:0 6px 16px -6px rgba(46,107,74,.6)">
+      <svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="#F4F0E7" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round"><path d="M4 12h16"/><path d="M7 12a5 5 0 0 1 10 0"/><path d="M9 7V4"/><path d="M13 7V3.5"/></svg>
+    </div>
+    <button onClick="{{ go.today }}" style="{{ railStyles.today }}">
+      <svg width="21" height="21" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="12" r="4"/><path d="M12 2v2M12 20v2M2 12h2M20 12h2M5 5l1.5 1.5M17.5 17.5L19 19M19 5l-1.5 1.5M6.5 17.5L5 19"/></svg>
+      <span style="font-size:10.5px; font-weight:600; margin-top:5px; letter-spacing:.01em">Today</span>
+    </button>
+    <button onClick="{{ go.week }}" style="{{ railStyles.week }}">
+      <svg width="21" height="21" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><rect x="3" y="4" width="18" height="18" rx="2.5"/><line x1="16" y1="2" x2="16" y2="6"/><line x1="8" y1="2" x2="8" y2="6"/><line x1="3" y1="10" x2="21" y2="10"/></svg>
+      <span style="font-size:10.5px; font-weight:600; margin-top:5px">Week</span>
+    </button>
+    <button onClick="{{ go.shop }}" style="{{ railStyles.shop }}">
+      <svg width="21" height="21" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M6 2L3 6v14a2 2 0 0 0 2 2h14a2 2 0 0 0 2-2V6l-3-4z"/><line x1="3" y1="6" x2="21" y2="6"/><path d="M16 10a4 4 0 0 1-8 0"/></svg>
+      <span style="font-size:10.5px; font-weight:600; margin-top:5px">Shop</span>
+    </button>
+    <button onClick="{{ go.recipes }}" style="{{ railStyles.recipes }}">
+      <svg width="21" height="21" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M4 19.5A2.5 2.5 0 0 1 6.5 17H20"/><path d="M6.5 2H20v20H6.5A2.5 2.5 0 0 1 4 19.5v-15A2.5 2.5 0 0 1 6.5 2z"/></svg>
+      <span style="font-size:10.5px; font-weight:600; margin-top:5px">Recipes</span>
+    </button>
+    <button onClick="{{ go.insights }}" style="{{ railStyles.insights }}">
+      <svg width="21" height="21" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round"><line x1="18" y1="20" x2="18" y2="10"/><line x1="12" y1="20" x2="12" y2="4"/><line x1="6" y1="20" x2="6" y2="14"/></svg>
+      <span style="font-size:10.5px; font-weight:600; margin-top:5px">Insights</span>
+    </button>
+    <div style="margin-top:auto; display:flex; flex-direction:column; align-items:center; gap:10px">
+      <button onClick="{{ openSettings }}" title="Settings" style="width:40px;height:40px;display:flex;align-items:center;justify-content:center;border:none;background:transparent;color:#8C8579;cursor:pointer;border-radius:12px">
+        <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8"><circle cx="12" cy="12" r="3"/><path d="M19.4 15a1.65 1.65 0 0 0 .33 1.82l.06.06a2 2 0 1 1-2.83 2.83l-.06-.06a1.65 1.65 0 0 0-1.82-.33 1.65 1.65 0 0 0-1 1.51V21a2 2 0 0 1-4 0v-.09A1.65 1.65 0 0 0 9 19.4a1.65 1.65 0 0 0-1.82.33l-.06.06a2 2 0 1 1-2.83-2.83l.06-.06a1.65 1.65 0 0 0 .33-1.82 1.65 1.65 0 0 0-1.51-1H3a2 2 0 0 1 0-4h.09A1.65 1.65 0 0 0 4.6 9a1.65 1.65 0 0 0-.33-1.82l-.06-.06a2 2 0 1 1 2.83-2.83l.06.06a1.65 1.65 0 0 0 1.82.33H9a1.65 1.65 0 0 0 1-1.51V3a2 2 0 0 1 4 0v.09a1.65 1.65 0 0 0 1 1.51 1.65 1.65 0 0 0 1.82-.33l.06-.06a2 2 0 1 1 2.83 2.83l-.06.06a1.65 1.65 0 0 0-.33 1.82V9a1.65 1.65 0 0 0 1.51 1H21a2 2 0 0 1 0 4h-.09a1.65 1.65 0 0 0-1.51 1z"/></svg>
+      </button>
+      <image-slot id="mp-avatar" shape="circle" style="width:34px;height:34px" placeholder=""></image-slot>
+    </div>
+  </aside>
+
+  <!-- ===================== MAIN COLUMN ===================== -->
+  <div style="flex:1; min-width:0; display:flex; flex-direction:column; overflow:hidden">
+
+    <!-- MOBILE TOP BAR -->
+    <header style="{{ topbarStyle }}">
+      <div style="display:flex; align-items:center; gap:9px">
+        <div style="display:flex; align-items:center; justify-content:center; width:30px; height:30px; border-radius:10px; background:#2E6B4A">
+          <svg width="17" height="17" viewBox="0 0 24 24" fill="none" stroke="#F4F0E7" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M4 12h16"/><path d="M7 12a5 5 0 0 1 10 0"/></svg>
+        </div>
+        <span style="font-family:'Newsreader',serif; font-size:20px; font-weight:600">Mise</span>
+      </div>
+      <image-slot id="mp-avatar-m" shape="circle" style="width:30px;height:30px" placeholder=""></image-slot>
+    </header>
+
+    <!-- SCROLL AREA -->
+    <main style="{{ mainStyle }}">
+
+      <!-- ============ TODAY ============ -->
+      <section style="{{ screenToday }}">
+        <div style="max-width:980px; margin:0 auto; padding:38px 40px 60px">
+          <div style="display:flex; align-items:flex-end; justify-content:space-between; gap:16px; flex-wrap:wrap">
+            <div>
+              <div style="font-size:12px; font-weight:600; letter-spacing:.14em; text-transform:uppercase; color:#C5632F">{{ todayKicker }}</div>
+              <h1 style="font-family:'Newsreader',serif; font-size:44px; font-weight:500; margin:4px 0 0; letter-spacing:-.01em">{{ todayHeadline }}</h1>
+              <div style="font-size:14px; color:#8C8579; margin-top:4px">{{ todaySub }}</div>
+            </div>
+            <button onClick="{{ go.week }}" style="display:flex; align-items:center; gap:6px; background:#fff; border:1px solid #E7E0D2; color:#4A453B; font-size:13px; font-weight:600; padding:9px 14px; border-radius:11px; cursor:pointer; font-family:inherit">
+              View full week
+              <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><polyline points="9 18 15 12 9 6"/></svg>
+            </button>
+          </div>
+
+          <!-- HERO -->
+          <div style="display:grid; grid-template-columns:1fr; gap:18px; margin-top:26px">
+            <div style="{{ heroGridStyle }}">
+              <!-- meals -->
+              <div style="background:#fff; border:1px solid #EDE6D7; border-radius:22px; overflow:hidden; box-shadow:0 1px 2px rgba(34,31,26,.04), 0 22px 40px -28px rgba(34,31,26,.28)">
+                <!-- lunch -->
+                <div style="display:flex; gap:16px; padding:18px">
+                  <image-slot id="mp-today-lunch" shape="rounded" radius="16" style="width:104px; height:104px; flex-shrink:0" placeholder="Lunch photo"></image-slot>
+                  <div style="flex:1; min-width:0; display:flex; flex-direction:column">
+                    <div style="display:flex; align-items:center; gap:8px">
+                      <span style="font-size:11px; font-weight:700; letter-spacing:.12em; color:#2E6B4A">LUNCH</span>
+                      <span style="font-size:11px; color:#B6AE9C">·</span>
+                      <span style="font-size:11px; color:#8C8579; font-weight:500">{{ lunch.prep }} min</span>
+                    </div>
+                    <button onClick="{{ lunch.open }}" style="font-family:'Newsreader',serif; font-size:23px; font-weight:500; text-align:left; background:none; border:none; padding:0; margin:3px 0 0; color:#221F1A; cursor:pointer; line-height:1.15">{{ lunch.name }}</button>
+                    <div style="font-size:12.5px; color:#8C8579; margin-top:5px">{{ lunch.macros }}</div>
+                    <div style="display:flex; gap:8px; margin-top:auto; padding-top:12px">
+                      <button onClick="{{ lunch.cook }}" style="display:flex; align-items:center; gap:6px; background:#C5632F; color:#fff; border:none; font-size:12.5px; font-weight:600; padding:8px 14px; border-radius:10px; cursor:pointer; font-family:inherit; box-shadow:0 6px 14px -6px rgba(197,99,47,.7)">
+                        <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M12 2a7 7 0 0 0-7 7c0 2 1 3 1 5h12c0-2 1-3 1-5a7 7 0 0 0-7-7z"/><line x1="6" y1="18" x2="18" y2="18"/><line x1="7" y1="22" x2="17" y2="22"/></svg>
+                        Cook
+                      </button>
+                      <button onClick="{{ lunch.open }}" style="background:#F4F0E7; color:#4A453B; border:none; font-size:12.5px; font-weight:600; padding:8px 14px; border-radius:10px; cursor:pointer; font-family:inherit">Recipe</button>
+                    </div>
+                  </div>
+                </div>
+                <div style="height:1px; background:#EDE6D7; margin:0 18px"></div>
+                <!-- dinner -->
+                <div style="display:flex; gap:16px; padding:18px">
+                  <image-slot id="mp-today-dinner" shape="rounded" radius="16" style="width:104px; height:104px; flex-shrink:0" placeholder="Dinner photo"></image-slot>
+                  <div style="flex:1; min-width:0; display:flex; flex-direction:column">
+                    <div style="display:flex; align-items:center; gap:8px">
+                      <span style="font-size:11px; font-weight:700; letter-spacing:.12em; color:#2E6B4A">DINNER</span>
+                      <span style="font-size:11px; color:#B6AE9C">·</span>
+                      <span style="font-size:11px; color:#8C8579; font-weight:500">{{ dinner.prep }} min</span>
+                    </div>
+                    <button onClick="{{ dinner.open }}" style="font-family:'Newsreader',serif; font-size:23px; font-weight:500; text-align:left; background:none; border:none; padding:0; margin:3px 0 0; color:#221F1A; cursor:pointer; line-height:1.15">{{ dinner.name }}</button>
+                    <div style="font-size:12.5px; color:#8C8579; margin-top:5px">{{ dinner.macros }}</div>
+                    <div style="display:flex; gap:8px; margin-top:auto; padding-top:12px">
+                      <button onClick="{{ dinner.cook }}" style="display:flex; align-items:center; gap:6px; background:#C5632F; color:#fff; border:none; font-size:12.5px; font-weight:600; padding:8px 14px; border-radius:10px; cursor:pointer; font-family:inherit; box-shadow:0 6px 14px -6px rgba(197,99,47,.7)">
+                        <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M12 2a7 7 0 0 0-7 7c0 2 1 3 1 5h12c0-2 1-3 1-5a7 7 0 0 0-7-7z"/><line x1="6" y1="18" x2="18" y2="18"/><line x1="7" y1="22" x2="17" y2="22"/></svg>
+                        Cook
+                      </button>
+                      <button onClick="{{ dinner.open }}" style="background:#F4F0E7; color:#4A453B; border:none; font-size:12.5px; font-weight:600; padding:8px 14px; border-radius:10px; cursor:pointer; font-family:inherit">Recipe</button>
+                    </div>
+                  </div>
+                </div>
+              </div>
+
+              <!-- rings -->
+              <div style="background:#27432F; color:#EAF1E8; border-radius:22px; padding:20px; display:flex; flex-direction:column; box-shadow:0 22px 40px -28px rgba(34,31,26,.5)">
+                <div style="font-size:11px; font-weight:700; letter-spacing:.12em; color:#9FC2A6">TODAY'S PLATE</div>
+                <div style="display:flex; align-items:center; gap:18px; margin-top:16px">
+                  <div style="position:relative; width:104px; height:104px; flex-shrink:0">
+                    <div style="{{ rings.cal.style }}"></div>
+                    <div style="position:absolute; inset:13px; border-radius:50%; background:#27432F; display:flex; flex-direction:column; align-items:center; justify-content:center">
+                      <span style="font-family:'Newsreader',serif; font-size:23px; font-weight:600; line-height:1">{{ rings.cal.val }}</span>
+                      <span style="font-size:9.5px; color:#9FC2A6; letter-spacing:.08em; margin-top:1px">/ {{ rings.cal.target }} KCAL</span>
+                    </div>
+                  </div>
+                  <div style="flex:1; display:flex; flex-direction:column; gap:12px">
+                    <div>
+                      <div style="display:flex; justify-content:space-between; font-size:12px; margin-bottom:5px"><span style="color:#CBDDC9">Protein</span><span style="font-weight:600">{{ rings.protein.label }}</span></div>
+                      <div style="height:6px; border-radius:6px; background:rgba(255,255,255,.14)"><div style="{{ rings.protein.bar }}"></div></div>
+                    </div>
+                    <div>
+                      <div style="display:flex; justify-content:space-between; font-size:12px; margin-bottom:5px"><span style="color:#CBDDC9">Fiber</span><span style="font-weight:600">{{ rings.fiber.label }}</span></div>
+                      <div style="height:6px; border-radius:6px; background:rgba(255,255,255,.14)"><div style="{{ rings.fiber.bar }}"></div></div>
+                    </div>
+                    <div>
+                      <div style="display:flex; justify-content:space-between; font-size:12px; margin-bottom:5px"><span style="color:#CBDDC9">Carbs</span><span style="font-weight:600">{{ rings.carbs.label }}</span></div>
+                      <div style="height:6px; border-radius:6px; background:rgba(255,255,255,.14)"><div style="{{ rings.carbs.bar }}"></div></div>
+                    </div>
+                  </div>
+                </div>
+                <div style="height:1px; background:rgba(255,255,255,.12); margin:18px 0 14px"></div>
+                <div style="font-size:11px; font-weight:700; letter-spacing:.12em; color:#9FC2A6; margin-bottom:11px">TODAY'S HABITS</div>
+                <div style="display:flex; gap:8px; flex-wrap:wrap">
+                  <sc-for list="{{ habits }}" as="h" hint-placeholder-count="3">
+                    <button onClick="{{ h.toggle }}" style="{{ h.style }}">
+                      <sc-if value="{{ h.done }}" hint-placeholder-val="">
+                        <svg width="11" height="11" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="3.2" stroke-linecap="round" stroke-linejoin="round"><polyline points="20 6 9 17 4 12"/></svg>
+                      </sc-if>
+                      {{ h.label }}
+                    </button>
+                  </sc-for>
+                </div>
+              </div>
+            </div>
+          </div>
+
+          <!-- COMING UP -->
+          <div style="margin-top:30px">
+            <div style="font-size:12px; font-weight:700; letter-spacing:.12em; text-transform:uppercase; color:#8C8579; margin-bottom:14px">Coming up this week</div>
+            <div style="border-left:2px solid #E2DAC9; margin-left:7px; padding-left:22px; display:flex; flex-direction:column; gap:16px">
+              <sc-for list="{{ upcoming }}" as="u" hint-placeholder-count="3">
+                <div style="position:relative; display:flex; align-items:center; gap:16px; flex-wrap:wrap">
+                  <div style="position:absolute; left:-29px; top:50%; transform:translateY(-50%); width:11px; height:11px; border-radius:50%; background:#fff; border:2px solid #C9BFAA"></div>
+                  <div style="width:46px; flex-shrink:0"><div style="font-family:'Newsreader',serif; font-size:18px; font-weight:600; line-height:1">{{ u.dom }}</div><div style="font-size:10px; color:#8C8579; text-transform:uppercase; letter-spacing:.06em">{{ u.dow }}</div></div>
+                  <div style="flex:1; min-width:160px; display:flex; gap:18px; flex-wrap:wrap">
+                    <div><div style="font-size:9.5px; font-weight:700; color:#2E6B4A; letter-spacing:.08em">LUNCH</div><div style="font-size:13.5px; color:#33302A; margin-top:1px">{{ u.lunch }}</div></div>
+                    <div><div style="font-size:9.5px; font-weight:700; color:#2E6B4A; letter-spacing:.08em">DINNER</div><div style="font-size:13.5px; color:#33302A; margin-top:1px">{{ u.dinner }}</div></div>
+                  </div>
+                  <div style="font-size:12px; color:#8C8579; font-weight:600; font-variant-numeric:tabular-nums">{{ u.kcal }} kcal</div>
+                </div>
+              </sc-for>
+            </div>
+          </div>
+        </div>
+      </section>
+
+      <!-- ============ WEEK ============ -->
+      <section style="{{ screenWeek }}">
+        <div style="max-width:1080px; margin:0 auto; padding:34px 40px 60px">
+          <div style="display:flex; align-items:flex-end; justify-content:space-between; gap:16px; flex-wrap:wrap">
+            <div>
+              <div style="font-size:12px; font-weight:600; letter-spacing:.14em; text-transform:uppercase; color:#C5632F">The plan · {{ planWeeks }} weeks · ${{ planBudget }}</div>
+              <h1 style="font-family:'Newsreader',serif; font-size:38px; font-weight:500; margin:4px 0 0">Week {{ week }}</h1>
+              <div style="font-size:14px; color:#8C8579; margin-top:3px">{{ weekStartSub }}</div>
+            </div>
+            <div style="display:flex; align-items:center; gap:6px; background:#fff; border:1px solid #E7E0D2; border-radius:12px; padding:4px">
+              <button onClick="{{ prevWeek }}" style="{{ prevWeekStyle }}"><svg width="17" height="17" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><polyline points="15 18 9 12 15 6"/></svg></button>
+              <span style="font-size:12.5px; font-weight:600; color:#4A453B; padding:0 6px; min-width:54px; text-align:center">Wk {{ week }}/{{ planWeeks }}</span>
+              <button onClick="{{ nextWeek }}" style="{{ nextWeekStyle }}"><svg width="17" height="17" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><polyline points="9 18 15 12 9 6"/></svg></button>
+            </div>
+          </div>
+
+          <!-- board -->
+          <div style="background:#fff; border:1px solid #EDE6D7; border-radius:20px; overflow:hidden; margin-top:22px; box-shadow:0 1px 2px rgba(34,31,26,.04), 0 22px 44px -32px rgba(34,31,26,.22)">
+            <div style="display:grid; grid-template-columns:120px 1fr 1fr 78px; padding:13px 20px; border-bottom:1px solid #EDE6D7; background:#FBF8F1">
+              <span style="font-size:10.5px; font-weight:700; letter-spacing:.1em; color:#A39B89">DAY</span>
+              <span style="font-size:10.5px; font-weight:700; letter-spacing:.1em; color:#A39B89">LUNCH</span>
+              <span style="font-size:10.5px; font-weight:700; letter-spacing:.1em; color:#A39B89">DINNER</span>
+              <span style="font-size:10.5px; font-weight:700; letter-spacing:.1em; color:#A39B89; text-align:right">KCAL</span>
+            </div>
+            <sc-for list="{{ weekDays }}" as="d" hint-placeholder-count="7">
+              <div style="{{ d.rowStyle }}">
+                <div style="display:flex; flex-direction:column; gap:4px; padding-right:8px">
+                  <span style="{{ d.dayNameStyle }}">{{ d.name }}</span>
+                  <sc-if value="{{ d.isToday }}" hint-placeholder-val="">
+                    <span style="font-size:9.5px; font-weight:700; color:#fff; background:#C5632F; padding:1.5px 7px; border-radius:20px; width:fit-content; letter-spacing:.04em">TODAY</span>
+                  </sc-if>
+                </div>
+                <div draggable="true" onDragStart="{{ d.lunchDragStart }}" onDragOver="{{ onDragOver }}" onDrop="{{ d.lunchDrop }}" style="display:flex; align-items:center; gap:7px; padding-right:10px; cursor:grab">
+                  <svg width="10" height="14" viewBox="0 0 24 24" fill="none" stroke="#CDC4B0" stroke-width="2.4" style="flex-shrink:0"><circle cx="9" cy="6" r="1"/><circle cx="9" cy="12" r="1"/><circle cx="9" cy="18" r="1"/><circle cx="15" cy="6" r="1"/><circle cx="15" cy="12" r="1"/><circle cx="15" cy="18" r="1"/></svg>
+                  <button onClick="{{ d.openLunch }}" style="font-size:13.5px; text-align:left; background:none; border:none; padding:0; color:#2E6B4A; cursor:pointer; font-family:inherit; text-decoration:underline; text-decoration-color:rgba(46,107,74,.3); text-underline-offset:2px">{{ d.lunch }}</button>
+                  <button onClick="{{ d.cookLunch }}" title="Mark cooked" style="margin-left:auto; background:none; border:none; padding:0; color:#B6AE9C; cursor:pointer; flex-shrink:0"><svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round"><path d="M12 2a7 7 0 0 0-7 7c0 2 1 3 1 5h12c0-2 1-3 1-5a7 7 0 0 0-7-7z"/><line x1="6" y1="18" x2="18" y2="18"/><line x1="7" y1="22" x2="17" y2="22"/></svg></button>
+                </div>
+                <div draggable="true" onDragStart="{{ d.dinnerDragStart }}" onDragOver="{{ onDragOver }}" onDrop="{{ d.dinnerDrop }}" style="display:flex; align-items:center; gap:7px; padding-right:10px; cursor:grab">
+                  <svg width="10" height="14" viewBox="0 0 24 24" fill="none" stroke="#CDC4B0" stroke-width="2.4" style="flex-shrink:0"><circle cx="9" cy="6" r="1"/><circle cx="9" cy="12" r="1"/><circle cx="9" cy="18" r="1"/><circle cx="15" cy="6" r="1"/><circle cx="15" cy="12" r="1"/><circle cx="15" cy="18" r="1"/></svg>
+                  <button onClick="{{ d.openDinner }}" style="font-size:13.5px; text-align:left; background:none; border:none; padding:0; color:#2E6B4A; cursor:pointer; font-family:inherit; text-decoration:underline; text-decoration-color:rgba(46,107,74,.3); text-underline-offset:2px">{{ d.dinner }}</button>
+                  <button onClick="{{ d.cookDinner }}" title="Mark cooked" style="margin-left:auto; background:none; border:none; padding:0; color:#B6AE9C; cursor:pointer; flex-shrink:0"><svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round"><path d="M12 2a7 7 0 0 0-7 7c0 2 1 3 1 5h12c0-2 1-3 1-5a7 7 0 0 0-7-7z"/><line x1="6" y1="18" x2="18" y2="18"/><line x1="7" y1="22" x2="17" y2="22"/></svg></button>
+                </div>
+                <div style="{{ d.kcalStyle }}">{{ d.kcal }}</div>
+              </div>
+            </sc-for>
+          </div>
+
+          <!-- nutrition -->
+          <div style="margin-top:24px">
+            <div style="display:flex; align-items:center; justify-content:space-between; margin-bottom:13px">
+              <span style="font-size:12px; font-weight:700; letter-spacing:.12em; text-transform:uppercase; color:#8C8579">Daily average · this week</span>
+              <span style="font-size:11.5px; color:#A39B89">vs. your targets</span>
+            </div>
+            <div style="display:grid; grid-template-columns:repeat(4,1fr); gap:14px">
+              <sc-for list="{{ weekNutrition }}" as="m" hint-placeholder-count="4">
+                <div style="background:#fff; border:1px solid #EDE6D7; border-radius:15px; padding:15px 16px">
+                  <div style="font-size:12px; color:#8C8579">{{ m.label }}</div>
+                  <div style="display:flex; align-items:baseline; gap:4px; margin-top:3px">
+                    <span style="{{ m.valStyle }}">{{ m.avg }}</span>
+                    <span style="font-size:11.5px; color:#A39B89">/ {{ m.target }} {{ m.unit }}</span>
+                  </div>
+                  <div style="height:6px; border-radius:6px; background:#EFE9DB; margin-top:10px; overflow:hidden"><div style="{{ m.barStyle }}"></div></div>
+                </div>
+              </sc-for>
+            </div>
+          </div>
+
+          <div style="display:flex; gap:10px; margin-top:22px; flex-wrap:wrap">
+            <button onClick="{{ exportICS }}" style="display:flex; align-items:center; gap:7px; background:#fff; border:1px solid #E7E0D2; color:#4A453B; font-size:13px; font-weight:600; padding:9px 15px; border-radius:11px; cursor:pointer; font-family:inherit"><svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round"><rect x="3" y="4" width="18" height="18" rx="2"/><line x1="16" y1="2" x2="16" y2="6"/><line x1="8" y1="2" x2="8" y2="6"/><line x1="3" y1="10" x2="21" y2="10"/></svg>Export to calendar</button>
+            <button style="display:flex; align-items:center; gap:7px; background:#fff; border:1px solid #E7E0D2; color:#4A453B; font-size:13px; font-weight:600; padding:9px 15px; border-radius:11px; cursor:pointer; font-family:inherit"><svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round"><polyline points="1 4 1 10 7 10"/><path d="M3.51 15a9 9 0 1 0 2.13-9.36L1 10"/></svg>Archive plan</button>
+          </div>
+        </div>
+      </section>
+
+      <!-- ============ SHOP ============ -->
+      <section style="{{ screenShop }}">
+        <div style="max-width:760px; margin:0 auto; padding:34px 40px 60px">
+          <div style="display:flex; align-items:flex-end; justify-content:space-between; gap:16px; flex-wrap:wrap">
+            <div>
+              <div style="font-size:12px; font-weight:600; letter-spacing:.14em; text-transform:uppercase; color:#C5632F">Week {{ week }} shop</div>
+              <h1 style="font-family:'Newsreader',serif; font-size:38px; font-weight:500; margin:4px 0 0">Grocery list</h1>
+            </div>
+            <div style="display:flex; align-items:center; gap:8px">
+              <button onClick="{{ checkAll }}" style="display:flex; align-items:center; gap:6px; background:#fff; border:1px solid #E7E0D2; color:#2E6B4A; font-size:12.5px; font-weight:600; padding:8px 13px; border-radius:10px; cursor:pointer; font-family:inherit"><svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round"><polyline points="20 6 9 17 4 12"/></svg>{{ checkAllLabel }}</button>
+              <button onClick="{{ printGroceries }}" title="Print list" style="width:38px; height:38px; display:flex; align-items:center; justify-content:center; background:#fff; border:1px solid #E7E0D2; color:#8C8579; border-radius:10px; cursor:pointer"><svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round"><polyline points="6 9 6 2 18 2 18 9"/><path d="M6 18H4a2 2 0 0 1-2-2v-5a2 2 0 0 1 2-2h16a2 2 0 0 1 2 2v5a2 2 0 0 1-2 2h-2"/><rect x="6" y="14" width="12" height="8"/></svg></button>
+              <button onClick="{{ addItem }}" style="display:flex; align-items:center; gap:6px; background:#2E6B4A; color:#fff; border:none; font-size:12.5px; font-weight:600; padding:9px 14px; border-radius:10px; cursor:pointer; font-family:inherit; box-shadow:0 6px 14px -7px rgba(46,107,74,.8)"><span style="font-size:16px; line-height:1; margin-top:-1px">+</span>Add</button>
+            </div>
+          </div>
+
+          <!-- budget -->
+          <div style="background:#27432F; color:#EAF1E8; border-radius:18px; padding:18px 20px; margin-top:22px">
+            <div style="display:flex; align-items:baseline; justify-content:space-between">
+              <div><span style="font-family:'Newsreader',serif; font-size:30px; font-weight:600">${{ spendText }}</span><span style="font-size:14px; color:#9FC2A6; margin-left:6px">/ ${{ planBudget }} budget</span></div>
+              <span style="font-size:12.5px; color:#9FC2A6">{{ checkedTotal }} of {{ itemTotal }} bought</span>
+            </div>
+            <div style="height:8px; border-radius:8px; background:rgba(255,255,255,.14); margin-top:12px; overflow:hidden"><div style="{{ budgetBarStyle }}"></div></div>
+          </div>
+
+          <!-- stores -->
+          <div style="margin-top:20px; display:flex; flex-direction:column; gap:18px">
+            <sc-for list="{{ storeGroups }}" as="s" hint-placeholder-count="2">
+              <div style="background:#fff; border:1px solid #EDE6D7; border-radius:18px; overflow:hidden; box-shadow:0 1px 2px rgba(34,31,26,.04)">
+                <div style="{{ s.headerStyle }}">
+                  <div style="display:flex; align-items:center; gap:9px">
+                    <span style="width:9px; height:9px; border-radius:50%; background:{{ s.dot }}"></span>
+                    <span style="{{ s.nameStyle }}">{{ s.store }}</span>
+                    <span style="{{ s.badgeStyle }}">{{ s.checked }}/{{ s.count }}</span>
+                  </div>
+                  <span style="{{ s.totalStyle }}">${{ s.total }}</span>
+                </div>
+                <sc-for list="{{ s.items }}" as="it" hint-placeholder-count="4">
+                  <div style="display:flex; align-items:center; gap:13px; padding:12px 18px; border-top:1px solid #F1EBDD">
+                    <button onClick="{{ it.toggle }}" style="{{ it.boxStyle }}">
+                      <sc-if value="{{ it.checked }}" hint-placeholder-val="">
+                        <svg width="11" height="9" viewBox="0 0 11 9" fill="none"><path d="M1 4.5l3 3 6-7" stroke="white" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"/></svg>
+                      </sc-if>
+                    </button>
+                    <span style="{{ it.nameStyle }}">{{ it.name }}</span>
+                    <sc-if value="{{ it.qtyShow }}" hint-placeholder-val="">
+                      <span style="flex-shrink:0; font-size:11px; font-weight:600; color:#8C8579; background:#F1EBDD; padding:2px 9px; border-radius:20px">× {{ it.qty }}</span>
+                    </sc-if>
+                    <span style="font-size:13px; color:#8C8579; flex-shrink:0; font-variant-numeric:tabular-nums; min-width:48px; text-align:right">${{ it.price }}</span>
+                    <button onClick="{{ it.edit }}" title="Edit" style="flex-shrink:0; background:none; border:none; padding:2px; color:#C2B9A4; cursor:pointer"><svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M11 4H4a2 2 0 0 0-2 2v14a2 2 0 0 0 2 2h14a2 2 0 0 0 2-2v-7"/><path d="M18.5 2.5a2.121 2.121 0 0 1 3 3L12 15l-4 1 1-4 9.5-9.5z"/></svg></button>
+                    <button onClick="{{ it.del }}" title="Delete" style="flex-shrink:0; background:none; border:none; padding:2px; color:#C2B9A4; cursor:pointer"><svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><polyline points="3 6 5 6 21 6"/><path d="M19 6l-1 14a2 2 0 0 1-2 2H8a2 2 0 0 1-2-2L5 6"/><path d="M10 11v6M14 11v6"/></svg></button>
+                  </div>
+                </sc-for>
+              </div>
+            </sc-for>
+          </div>
+        </div>
+      </section>
+
+      <!-- ============ RECIPES (grid) ============ -->
+      <section style="{{ screenRecipes }}">
+        <div style="max-width:1080px; margin:0 auto; padding:34px 40px 60px">
+          <div style="display:flex; align-items:flex-end; justify-content:space-between; gap:16px; flex-wrap:wrap">
+            <div>
+              <div style="font-size:12px; font-weight:600; letter-spacing:.14em; text-transform:uppercase; color:#C5632F">Your kitchen</div>
+              <h1 style="font-family:'Newsreader',serif; font-size:38px; font-weight:500; margin:4px 0 0">Recipes</h1>
+            </div>
+            <button style="display:flex; align-items:center; gap:6px; background:#2E6B4A; color:#fff; border:none; font-size:13px; font-weight:600; padding:10px 16px; border-radius:11px; cursor:pointer; font-family:inherit; box-shadow:0 6px 14px -7px rgba(46,107,74,.8)"><span style="font-size:16px; line-height:1; margin-top:-1px">+</span>New recipe</button>
+          </div>
+          <div style="display:flex; gap:8px; margin-top:18px; flex-wrap:wrap">
+            <span style="font-size:12.5px; font-weight:600; color:#fff; background:#33302A; padding:6px 13px; border-radius:20px">All</span>
+            <span style="font-size:12.5px; font-weight:500; color:#6B6457; background:#fff; border:1px solid #E7E0D2; padding:6px 13px; border-radius:20px">Quick</span>
+            <span style="font-size:12.5px; font-weight:500; color:#6B6457; background:#fff; border:1px solid #E7E0D2; padding:6px 13px; border-radius:20px">High-protein</span>
+            <span style="font-size:12.5px; font-weight:500; color:#6B6457; background:#fff; border:1px solid #E7E0D2; padding:6px 13px; border-radius:20px">High-fiber</span>
+          </div>
+
+          <div style="{{ recipeGridStyle }}">
+            <sc-for list="{{ recipeCards }}" as="r" hint-placeholder-count="8">
+              <button onClick="{{ r.open }}" style="text-align:left; background:#fff; border:1px solid #EDE6D7; border-radius:18px; overflow:hidden; cursor:pointer; font-family:inherit; padding:0; box-shadow:0 1px 2px rgba(34,31,26,.04), 0 18px 32px -28px rgba(34,31,26,.3)">
+                <image-slot id="{{ r.imgId }}" shape="rect" style="width:100%; height:132px" placeholder="Drop a photo"></image-slot>
+                <div style="padding:15px 16px 17px">
+                  <div style="display:flex; align-items:flex-start; justify-content:space-between; gap:8px">
+                    <h3 style="font-family:'Newsreader',serif; font-size:18px; font-weight:600; margin:0; line-height:1.2">{{ r.name }}</h3>
+                    <span style="display:flex; align-items:center; gap:3px; flex-shrink:0; font-size:12px; font-weight:600; color:#6B6457; margin-top:2px"><svg width="13" height="13" viewBox="0 0 24 24" fill="#E0A52E" stroke="#E0A52E" stroke-width="1.5"><polygon points="12 2 15.09 8.26 22 9.27 17 14.14 18.18 21.02 12 17.77 5.82 21.02 7 14.14 2 9.27 8.91 8.26 12 2"/></svg>{{ r.rating }}</span>
+                  </div>
+                  <div style="display:flex; gap:6px; flex-wrap:wrap; margin-top:11px">
+                    <sc-for list="{{ r.tags }}" as="t" hint-placeholder-count="2">
+                      <span style="{{ t.style }}">{{ t.label }}</span>
+                    </sc-for>
+                  </div>
+                  <div style="display:flex; gap:15px; margin-top:14px; font-size:12.5px; color:#8C8579">
+                    <span><b style="color:#33302A; font-weight:600">{{ r.kcal }}</b> kcal</span>
+                    <span><b style="color:#33302A; font-weight:600">{{ r.protein }}g</b> protein</span>
+                    <span><b style="color:#33302A; font-weight:600">{{ r.prep }}</b> min</span>
+                  </div>
+                </div>
+              </button>
+            </sc-for>
+          </div>
+        </div>
+      </section>
+
+      <!-- ============ RECIPE DETAIL ============ -->
+      <section style="{{ screenDetail }}">
+        <div style="max-width:680px; margin:0 auto; padding:30px 40px 70px">
+          <div style="display:flex; align-items:center; justify-content:space-between; margin-bottom:20px">
+            <button onClick="{{ go.recipes }}" style="display:flex; align-items:center; gap:6px; background:none; border:none; font-size:13px; font-weight:600; color:#8C8579; cursor:pointer; font-family:inherit"><svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><polyline points="15 18 9 12 15 6"/></svg>All recipes</button>
+            <div style="display:flex; gap:8px">
+              <button style="background:#fff; border:1px solid #E7E0D2; font-size:13px; font-weight:600; color:#4A453B; padding:7px 15px; border-radius:10px; cursor:pointer; font-family:inherit">Edit</button>
+              <button style="background:#fff; border:1px solid #E7E0D2; font-size:13px; font-weight:600; color:#B4452F; padding:7px 15px; border-radius:10px; cursor:pointer; font-family:inherit">Delete</button>
+            </div>
+          </div>
+
+          <image-slot id="{{ detail.imgId }}" shape="rounded" radius="20" style="width:100%; height:260px" placeholder="Drop a hero photo"></image-slot>
+
+          <h1 style="font-family:'Newsreader',serif; font-size:34px; font-weight:500; margin:20px 0 8px; letter-spacing:-.01em">{{ detail.name }}</h1>
+
+          <div style="display:flex; align-items:center; gap:3px; margin-bottom:14px">
+            <sc-for list="{{ detail.stars }}" as="st" hint-placeholder-count="5">
+              <button onClick="{{ st.rate }}" style="background:none; border:none; padding:0; cursor:pointer; line-height:0"><svg width="20" height="20" viewBox="0 0 24 24" fill="{{ st.fill }}" stroke="{{ st.stroke }}" stroke-width="1.5"><polygon points="12 2 15.09 8.26 22 9.27 17 14.14 18.18 21.02 12 17.77 5.82 21.02 7 14.14 2 9.27 8.91 8.26 12 2"/></svg></button>
+            </sc-for>
+          </div>
+
+          <div style="display:flex; gap:7px; flex-wrap:wrap; margin-bottom:20px">
+            <sc-for list="{{ detail.tags }}" as="t" hint-placeholder-count="2">
+              <span style="{{ t.style }}">{{ t.label }}</span>
+            </sc-for>
+          </div>
+
+          <div style="display:grid; grid-template-columns:repeat(4,1fr); gap:12px; margin-bottom:18px">
+            <div style="background:#fff; border:1px solid #EDE6D7; border-radius:14px; padding:14px; text-align:center"><div style="font-family:'Newsreader',serif; font-size:21px; font-weight:600">{{ detail.protein }}g</div><div style="font-size:10px; color:#8C8579; text-transform:uppercase; letter-spacing:.08em; margin-top:2px">Protein</div></div>
+            <div style="background:#fff; border:1px solid #EDE6D7; border-radius:14px; padding:14px; text-align:center"><div style="font-family:'Newsreader',serif; font-size:21px; font-weight:600">{{ detail.fiber }}g</div><div style="font-size:10px; color:#8C8579; text-transform:uppercase; letter-spacing:.08em; margin-top:2px">Fiber</div></div>
+            <div style="background:#fff; border:1px solid #EDE6D7; border-radius:14px; padding:14px; text-align:center"><div style="font-family:'Newsreader',serif; font-size:21px; font-weight:600">{{ detail.carbs }}g</div><div style="font-size:10px; color:#8C8579; text-transform:uppercase; letter-spacing:.08em; margin-top:2px">Carbs</div></div>
+            <div style="background:#fff; border:1px solid #EDE6D7; border-radius:14px; padding:14px; text-align:center"><div style="font-family:'Newsreader',serif; font-size:21px; font-weight:600">{{ detail.calories }}</div><div style="font-size:10px; color:#8C8579; text-transform:uppercase; letter-spacing:.08em; margin-top:2px">Calories</div></div>
+          </div>
+
+          <div style="font-size:12.5px; color:#8C8579; margin-bottom:22px">⏱ {{ detail.prep }} min prep · per serving</div>
+
+          <div style="background:#F8EFE0; border:1px solid #ECD9BE; border-radius:14px; padding:14px 16px; font-size:13.5px; color:#7A5A1E; margin-bottom:24px">
+            <span style="font-weight:700">Note:</span> {{ detail.notes }}
+          </div>
+
+          <div style="display:flex; align-items:center; justify-content:space-between; margin-bottom:13px">
+            <h2 style="font-size:12px; font-weight:700; letter-spacing:.12em; text-transform:uppercase; color:#8C8579; margin:0">Ingredients</h2>
+            <div style="display:flex; align-items:center; gap:10px; font-size:13px">
+              <span style="color:#8C8579">Servings</span>
+              <div style="display:flex; align-items:center; gap:2px; background:#fff; border:1px solid #E7E0D2; border-radius:10px; padding:2px">
+                <button onClick="{{ detail.dec }}" style="width:28px; height:28px; display:flex; align-items:center; justify-content:center; background:none; border:none; color:#8C8579; font-size:17px; cursor:pointer; border-radius:8px">−</button>
+                <span style="width:22px; text-align:center; font-weight:700; font-variant-numeric:tabular-nums">{{ detail.servings }}</span>
+                <button onClick="{{ detail.inc }}" style="width:28px; height:28px; display:flex; align-items:center; justify-content:center; background:none; border:none; color:#8C8579; font-size:17px; cursor:pointer; border-radius:8px">+</button>
+              </div>
+            </div>
+          </div>
+          <div style="background:#fff; border:1px solid #EDE6D7; border-radius:14px; overflow:hidden; margin-bottom:26px">
+            <sc-for list="{{ detail.ingredients }}" as="ing" hint-placeholder-count="5">
+              <div style="display:flex; align-items:center; justify-content:space-between; padding:12px 16px; border-top:1px solid #F1EBDD">
+                <span style="font-size:14px; color:#33302A">{{ ing.name }}</span>
+                <span style="font-size:13px; color:#8C8579; font-variant-numeric:tabular-nums">{{ ing.qty }} {{ ing.unit }}</span>
+              </div>
+            </sc-for>
+          </div>
+
+          <h2 style="font-size:12px; font-weight:700; letter-spacing:.12em; text-transform:uppercase; color:#8C8579; margin:0 0 14px">Method</h2>
+          <div style="display:flex; flex-direction:column; gap:14px">
+            <sc-for list="{{ detail.steps }}" as="step" hint-placeholder-count="4">
+              <div style="display:flex; gap:14px">
+                <span style="width:26px; height:26px; flex-shrink:0; display:flex; align-items:center; justify-content:center; border-radius:50%; background:#2E6B4A; color:#fff; font-size:12px; font-weight:700; margin-top:1px">{{ step.n }}</span>
+                <p style="font-size:14.5px; color:#33302A; line-height:1.6; margin:0">{{ step.text }}</p>
+              </div>
+            </sc-for>
+          </div>
+        </div>
+      </section>
+
+      <!-- ============ INSIGHTS ============ -->
+      <section style="{{ screenInsights }}">
+        <div style="max-width:880px; margin:0 auto; padding:34px 40px 60px">
+          <div style="font-size:12px; font-weight:600; letter-spacing:.14em; text-transform:uppercase; color:#C5632F">Last 6 plans</div>
+          <h1 style="font-family:'Newsreader',serif; font-size:38px; font-weight:500; margin:4px 0 24px">Insights</h1>
+          <div style="display:grid; grid-template-columns:repeat(auto-fit,minmax(240px,1fr)); gap:16px">
+            <div style="background:#fff; border:1px solid #EDE6D7; border-radius:18px; padding:20px">
+              <div style="font-size:12px; font-weight:700; letter-spacing:.1em; text-transform:uppercase; color:#8C8579">Spend vs budget</div>
+              <div style="display:flex; align-items:flex-end; gap:10px; height:120px; margin-top:18px; padding-top:6px">
+                <div style="flex:1; display:flex; flex-direction:column; align-items:center; gap:6px"><div style="width:100%; height:74px; background:#CFE0CF; border-radius:6px 6px 0 0"></div><span style="font-size:10px; color:#A39B89">Apr</span></div>
+                <div style="flex:1; display:flex; flex-direction:column; align-items:center; gap:6px"><div style="width:100%; height:96px; background:#9DC3A2; border-radius:6px 6px 0 0"></div><span style="font-size:10px; color:#A39B89">May</span></div>
+                <div style="flex:1; display:flex; flex-direction:column; align-items:center; gap:6px"><div style="width:100%; height:85px; background:#2E6B4A; border-radius:6px 6px 0 0"></div><span style="font-size:10px; color:#33302A; font-weight:600">Jun</span></div>
+              </div>
+              <div style="font-size:12.5px; color:#8C8579; margin-top:12px">Avg <b style="color:#33302A">$138</b> of $180 — consistently under.</div>
+            </div>
+            <div style="background:#fff; border:1px solid #EDE6D7; border-radius:18px; padding:20px">
+              <div style="font-size:12px; font-weight:700; letter-spacing:.1em; text-transform:uppercase; color:#8C8579">Protein target met</div>
+              <div style="display:flex; align-items:center; gap:18px; margin-top:16px">
+                <div style="position:relative; width:96px; height:96px; flex-shrink:0; border-radius:50%; background:conic-gradient(#2E6B4A 0 308deg, #EFE9DB 308deg 360deg)">
+                  <div style="position:absolute; inset:12px; border-radius:50%; background:#fff; display:flex; align-items:center; justify-content:center; font-family:'Newsreader',serif; font-size:22px; font-weight:600">86%</div>
+                </div>
+                <div style="font-size:13px; color:#8C8579; line-height:1.5">You hit your <b style="color:#33302A">70g protein</b> goal on 12 of 14 days this plan.</div>
+              </div>
+            </div>
+            <div style="background:#fff; border:1px solid #EDE6D7; border-radius:18px; padding:20px; grid-column:1/-1">
+              <div style="font-size:12px; font-weight:700; letter-spacing:.1em; text-transform:uppercase; color:#8C8579; margin-bottom:6px">Most-cooked recipes</div>
+              <div style="display:flex; flex-direction:column">
+                <div style="display:flex; align-items:center; gap:12px; padding:11px 0; border-bottom:1px solid #F1EBDD"><span style="font-family:'Newsreader',serif; font-size:15px; color:#C9BFAA; width:18px">1</span><span style="flex:1; font-size:14px; color:#33302A">Salmon teriyaki rice bowl</span><span style="font-size:12.5px; color:#8C8579">cooked 6×</span></div>
+                <div style="display:flex; align-items:center; gap:12px; padding:11px 0; border-bottom:1px solid #F1EBDD"><span style="font-family:'Newsreader',serif; font-size:15px; color:#C9BFAA; width:18px">2</span><span style="flex:1; font-size:14px; color:#33302A">Chicken burrito bowl</span><span style="font-size:12.5px; color:#8C8579">cooked 5×</span></div>
+                <div style="display:flex; align-items:center; gap:12px; padding:11px 0"><span style="font-family:'Newsreader',serif; font-size:15px; color:#C9BFAA; width:18px">3</span><span style="flex:1; font-size:14px; color:#33302A">Lentil &amp; sweet-potato curry</span><span style="font-size:12.5px; color:#8C8579">cooked 4×</span></div>
+              </div>
+            </div>
+          </div>
+        </div>
+      </section>
+
+    </main>
+
+    <!-- MOBILE BOTTOM BAR -->
+    <nav style="{{ bottombarStyle }}">
+      <button onClick="{{ go.today }}" style="{{ barStyles.today }}">
+        <svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="12" r="4"/><path d="M12 2v2M12 20v2M2 12h2M20 12h2M5 5l1.5 1.5M17.5 17.5L19 19M19 5l-1.5 1.5M6.5 17.5L5 19"/></svg>
+        <span style="font-size:10px; font-weight:600; margin-top:3px">Today</span>
+      </button>
+      <button onClick="{{ go.week }}" style="{{ barStyles.week }}">
+        <svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><rect x="3" y="4" width="18" height="18" rx="2.5"/><line x1="16" y1="2" x2="16" y2="6"/><line x1="8" y1="2" x2="8" y2="6"/><line x1="3" y1="10" x2="21" y2="10"/></svg>
+        <span style="font-size:10px; font-weight:600; margin-top:3px">Week</span>
+      </button>
+      <button onClick="{{ go.shop }}" style="{{ barStyles.shop }}">
+        <svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M6 2L3 6v14a2 2 0 0 0 2 2h14a2 2 0 0 0 2-2V6l-3-4z"/><line x1="3" y1="6" x2="21" y2="6"/><path d="M16 10a4 4 0 0 1-8 0"/></svg>
+        <span style="font-size:10px; font-weight:600; margin-top:3px">Shop</span>
+      </button>
+      <button onClick="{{ go.recipes }}" style="{{ barStyles.recipes }}">
+        <svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M4 19.5A2.5 2.5 0 0 1 6.5 17H20"/><path d="M6.5 2H20v20H6.5A2.5 2.5 0 0 1 4 19.5v-15A2.5 2.5 0 0 1 6.5 2z"/></svg>
+        <span style="font-size:10px; font-weight:600; margin-top:3px">Recipes</span>
+      </button>
+      <button onClick="{{ go.insights }}" style="{{ barStyles.insights }}">
+        <svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round"><line x1="18" y1="20" x2="18" y2="10"/><line x1="12" y1="20" x2="12" y2="4"/><line x1="6" y1="20" x2="6" y2="14"/></svg>
+        <span style="font-size:10px; font-weight:600; margin-top:3px">Insights</span>
+      </button>
+    </nav>
+  </div>
+
+  <!-- MODAL (grocery add/edit + settings) -->
+  <sc-if value="{{ modalOpen }}" hint-placeholder-val="">
+    <div style="position:fixed; inset:0; z-index:90; display:flex; align-items:center; justify-content:center; padding:20px">
+      <div onClick="{{ modal.close }}" style="position:absolute; inset:0; background:rgba(34,31,26,.4); backdrop-filter:blur(3px)"></div>
+      <div style="position:relative; width:380px; max-width:100%; background:#FFFDF8; border:1px solid #EDE6D7; border-radius:20px; box-shadow:0 30px 70px -20px rgba(34,31,26,.5); padding:24px">
+        <div style="font-family:'Newsreader',serif; font-size:23px; font-weight:600; margin-bottom:18px">{{ modal.title }}</div>
+
+        <!-- grocery form -->
+        <sc-if value="{{ modal.isGrocery }}" hint-placeholder-val="">
+          <div style="display:flex; flex-direction:column; gap:15px">
+            <div>
+              <label style="{{ modal.labelStyle }}">Name</label>
+              <input value="{{ modal.f.name }}" onChange="{{ modal.onName }}" placeholder="e.g. Chicken breast" style="{{ modal.inputStyle }}">
+            </div>
+            <div style="display:grid; grid-template-columns:1fr 1fr; gap:12px">
+              <div>
+                <label style="{{ modal.labelStyle }}">Qty / size</label>
+                <input value="{{ modal.f.qty }}" onChange="{{ modal.onQty }}" placeholder="500g, 3 cans…" style="{{ modal.inputStyle }}">
+              </div>
+              <div>
+                <label style="{{ modal.labelStyle }}">Unit price</label>
+                <input value="{{ modal.f.price }}" onChange="{{ modal.onPrice }}" type="number" placeholder="0.00" style="{{ modal.inputStyle }}">
+              </div>
+            </div>
+            <div>
+              <label style="{{ modal.labelStyle }}">Store</label>
+              <div style="display:flex; gap:8px">
+                <button onClick="{{ modal.onStoreColes }}" style="{{ modal.storeColesStyle }}">Coles</button>
+                <button onClick="{{ modal.onStoreWoolies }}" style="{{ modal.storeWooliesStyle }}">Woolworths</button>
+              </div>
+            </div>
+          </div>
+        </sc-if>
+
+        <!-- settings form -->
+        <sc-if value="{{ modal.isSettings }}" hint-placeholder-val="">
+          <div style="font-size:12.5px; color:#8C8579; margin-top:-8px; margin-bottom:14px">Your daily goals — these drive the Today rings and weekly averages.</div>
+          <div style="display:grid; grid-template-columns:1fr 1fr; gap:14px">
+            <div><label style="{{ modal.labelStyle }}">Calories</label><input value="{{ modal.f.calories }}" onChange="{{ modal.onCal }}" type="number" style="{{ modal.inputStyle }}"></div>
+            <div><label style="{{ modal.labelStyle }}">Protein (g)</label><input value="{{ modal.f.protein }}" onChange="{{ modal.onProtein }}" type="number" style="{{ modal.inputStyle }}"></div>
+            <div><label style="{{ modal.labelStyle }}">Fiber (g)</label><input value="{{ modal.f.fiber }}" onChange="{{ modal.onFiber }}" type="number" style="{{ modal.inputStyle }}"></div>
+            <div><label style="{{ modal.labelStyle }}">Carbs (g)</label><input value="{{ modal.f.carbs }}" onChange="{{ modal.onCarbs }}" type="number" style="{{ modal.inputStyle }}"></div>
+          </div>
+        </sc-if>
+
+        <div style="display:flex; justify-content:flex-end; gap:10px; margin-top:24px">
+          <button onClick="{{ modal.close }}" style="background:none; border:none; font-size:13.5px; font-weight:600; color:#8C8579; padding:9px 14px; cursor:pointer; font-family:inherit">Cancel</button>
+          <button onClick="{{ modal.save }}" style="background:#2E6B4A; color:#fff; border:none; font-size:13.5px; font-weight:600; padding:9px 18px; border-radius:11px; cursor:pointer; font-family:inherit; box-shadow:0 6px 14px -7px rgba(46,107,74,.8)">{{ modal.saveLabel }}</button>
+        </div>
+      </div>
+    </div>
+  </sc-if>
+
+  <!-- TOAST -->
+  <sc-if value="{{ toastShow }}" hint-placeholder-val="">
+    <div style="position:fixed; bottom:30px; left:50%; transform:translateX(-50%); background:#221F1A; color:#F4F0E7; font-size:13px; font-weight:500; padding:12px 20px; border-radius:30px; box-shadow:0 16px 40px -12px rgba(0,0,0,.5); z-index:80; animation:mp-rise .25s ease; display:flex; align-items:center; gap:9px">
+      <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="#7FBF8E" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round"><polyline points="20 6 9 17 4 12"/></svg>
+      {{ toast }}
+    </div>
+  </sc-if>
+
+</div>
+</x-dc>
+<script type="text/x-dc" data-dc-script data-props="{&quot;$preview&quot;:{&quot;width&quot;:1280,&quot;height&quot;:860}}">
+class Component extends DCLogic {
+  constructor(props) {
+    super(props);
+    const R = (id,name,calories,protein,fiber,carbs,prep,rating,tags,servings,notes,ingredients,steps) =>
+      ({ id, name, calories, protein, fiber, carbs, prep, rating, tags, servings, notes, ingredients, steps });
+    this.recipes = [
+      R(1,'Tuna & white-bean pasta',560,34,9,62,18,4,['high-protein','quick'],2,
+        'Reserve a cup of pasta water — it makes the sauce silky without extra oil.',
+        [['Wholemeal penne',180,'g'],['Tinned tuna in springwater',2,'cans'],['Cannellini beans',1,'can'],['Cherry tomatoes',200,'g'],['Garlic',2,'cloves'],['Baby spinach',2,'handfuls']],
+        ['Boil penne until al dente, reserving a cup of the water.','Sizzle garlic in olive oil, add halved tomatoes until jammy.','Fold through drained tuna and beans to warm.','Toss pasta with spinach and splashes of pasta water; season and serve.']),
+      R(2,'Salmon teriyaki rice bowl',620,38,7,58,28,5,['high-protein'],2,
+        'Pat the salmon really dry so the glaze caramelises instead of steaming.',
+        [['Salmon fillets',2,'pcs'],['Brown rice',150,'g'],['Soy sauce',2,'tbsp'],['Honey',1,'tbsp'],['Ginger',1,'thumb'],['Broccolini',1,'bunch']],
+        ['Cook brown rice; steam broccolini until just tender.','Whisk soy, honey and grated ginger into a glaze.','Sear salmon skin-side down, then spoon over glaze to lacquer.','Build bowls with rice, salmon and greens; drizzle remaining glaze.']),
+      R(3,'Chicken burrito bowl',590,42,12,55,25,4,['high-protein','high-fiber'],2,
+        'Char the corn in a dry pan first — it adds a smoky sweetness.',
+        [['Chicken thigh',300,'g'],['Black beans',1,'can'],['Brown rice',140,'g'],['Corn',1,'cob'],['Avocado',1,'pc'],['Lime',1,'pc']],
+        ['Toss chicken in smoked paprika and cumin; pan-fry until golden.','Warm black beans with a pinch of salt.','Char corn kernels in a dry hot pan.','Bowl up rice, chicken, beans, corn and avocado; finish with lime.']),
+      R(4,'Lentil & sweet-potato curry',480,19,14,68,35,5,['high-fiber','budget'],4,
+        'Makes four portions — freezes beautifully for next week.',
+        [['Red lentils',300,'g'],['Sweet potato',500,'g'],['Coconut milk',1,'can'],['Onion',1,'pc'],['Curry paste',2,'tbsp'],['Baby spinach',2,'handfuls']],
+        ['Soften diced onion, then fry curry paste until fragrant.','Add cubed sweet potato, lentils and coconut milk with a can of water.','Simmer 25 min until lentils collapse and potato is tender.','Stir spinach through to wilt; season and serve over rice.']),
+      R(5,'Greek chicken & couscous',540,40,8,48,22,4,['high-protein'],2,
+        'Let the chicken rest before slicing so it stays juicy.',
+        [['Chicken breast',300,'g'],['Couscous',150,'g'],['Cucumber',1,'pc'],['Cherry tomatoes',150,'g'],['Feta',60,'g'],['Lemon',1,'pc']],
+        ['Marinate chicken in lemon, oregano and oil; griddle until charred.','Pour boiling stock over couscous, cover, then fluff.','Dice cucumber and tomato into a quick salad.','Plate couscous, sliced chicken, salad and crumbled feta.']),
+      R(6,'Beef & broccoli stir-fry',510,36,6,40,20,3,['high-protein','quick'],2,
+        'Get the wok smoking hot and cook in batches so the beef sears.',
+        [['Beef strips',300,'g'],['Broccoli',1,'head'],['Garlic',2,'cloves'],['Soy sauce',2,'tbsp'],['Oyster sauce',1,'tbsp'],['Jasmine rice',150,'g']],
+        ['Cook rice. Blanch broccoli florets for one minute.','Sear beef in a screaming-hot wok until just browned; remove.','Stir-fry garlic and broccoli, return beef with the sauces.','Toss to coat and serve over rice.']),
+      R(7,'Halloumi & chickpea salad',450,22,11,35,15,4,['quick','high-fiber'],2,
+        'Fifteen minutes, no oven — a perfect hot-day dinner.',
+        [['Halloumi',180,'g'],['Chickpeas',1,'can'],['Mixed leaves',2,'handfuls'],['Roasted capsicum',100,'g'],['Lemon',1,'pc'],['Olive oil',1,'tbsp']],
+        ['Pan-fry sliced halloumi until golden on both sides.','Toss chickpeas, leaves and capsicum with lemon and oil.','Top the salad with the warm halloumi and serve.']),
+      R(8,'Miso salmon & greens',530,35,9,30,26,5,['high-protein'],2,
+        'The miso glaze keeps for a fortnight — make a double batch.',
+        [['Salmon fillets',2,'pcs'],['White miso',2,'tbsp'],['Mirin',1,'tbsp'],['Bok choy',2,'bunches'],['Sesame seeds',1,'tbsp'],['Spring onion',2,'stalks']],
+        ['Mix miso and mirin into a glaze; brush over salmon.','Roast salmon 12 min until just flaky.','Steam bok choy until vivid and tender.','Plate with greens, scatter sesame and spring onion.']),
+    ];
+    // 14-day plan (recipe ids per slot)
+    const plan = [
+      [1,2],[3,4],[5,6],[7,8],[1,3],[2,5],[4,6],
+      [3,2],[5,8],[7,1],[4,6],[2,3],[5,8],[1,4],
+    ];
+    this.state = {
+      screen: 'today',
+      week: 1,
+      detailId: 2,
+      detailServings: 2,
+      days: plan.map((p, i) => ({ dayNumber: i + 1, lunch: p[0], dinner: p[1] })),
+      ratings: Object.fromEntries(this.recipes ? [] : []),
+      habits: {},
+      checked: { 1: true, 2: true, 5: true, 8: true, 9: true },
+      isNarrow: false,
+      toast: null,
+      targets: { calories: 1300, protein: 70, fiber: 18, carbs: 140 },
+      modal: null,        // null | { kind:'grocery'|'settings', ... }
+      form: null,         // controlled form fields for the open modal
+      groceries: null,    // set below
+    };
+    this.ratings = { 1:4, 2:5, 3:4, 4:5, 5:4, 6:3, 7:4, 8:5 };
+    this.planWeeks = 2;
+    this.planBudget = 180;
+    this.todayDayNumber = 1;
+    this.DOW = ['Monday','Tuesday','Wednesday','Thursday','Friday','Saturday','Sunday'];
+    this.DOM = ['3','4','5','6','7','8','9','10','11','12','13','14','15','16'];
+    this.MON = ['Jun','Jun','Jun','Jun','Jun','Jun','Jun','Jun','Jun','Jun','Jun','Jun','Jun','Jun'];
+    this.groceries = [
+      { id:1, store:'Coles', name:'Salmon fillets', qty:'4 pcs', price:17.00 },
+      { id:2, store:'Coles', name:'Chicken thigh', qty:'1kg', price:12.00 },
+      { id:3, store:'Coles', name:'Beef strips', qty:'500g', price:14.00 },
+      { id:4, store:'Coles', name:'Brown rice', qty:'2kg', price:6.00 },
+      { id:5, store:'Coles', name:'Tinned tuna', qty:'4', price:6.50 },
+      { id:6, store:'Coles', name:'Free-range eggs', qty:'12', price:5.50 },
+      { id:7, store:'Coles', name:'Greek yoghurt', qty:'1kg', price:7.00 },
+      { id:8, store:'Woolworths', name:'Halloumi', qty:null, price:6.50 },
+      { id:9, store:'Woolworths', name:'Chickpeas', qty:'3 cans', price:3.30 },
+      { id:10, store:'Woolworths', name:'Sweet potato', qty:'1kg', price:3.50 },
+      { id:11, store:'Woolworths', name:'Baby spinach', qty:null, price:3.00 },
+      { id:12, store:'Woolworths', name:'Red lentils', qty:'500g', price:2.80 },
+      { id:13, store:'Woolworths', name:'Couscous', qty:'500g', price:2.50 },
+      { id:14, store:'Woolworths', name:'Cherry tomatoes', qty:'2 punnets', price:5.00 },
+      { id:15, store:'Woolworths', name:'Avocado', qty:'3', price:5.00 },
+      { id:16, store:'Woolworths', name:'Coconut milk', qty:'2 cans', price:3.00 },
+    ];
+    this.state.groceries = this.groceries;
+    this._gid = 100;
+    this._onResize = this._onResize.bind(this);
+  }
+
+  componentDidMount() {
+    this._onResize();
+    window.addEventListener('resize', this._onResize);
+  }
+  componentWillUnmount() { window.removeEventListener('resize', this._onResize); }
+  _onResize() {
+    const narrow = window.innerWidth < 760;
+    if (narrow !== this.state.isNarrow) this.setState({ isNarrow: narrow });
+  }
+
+  recipe(id) { return this.recipes.find(r => r.id === id); }
+  flash(msg) {
+    this.setState({ toast: msg });
+    clearTimeout(this._t);
+    this._t = setTimeout(() => this.setState({ toast: null }), 3200);
+  }
+  go(s) { this.setState({ screen: s }); document.querySelector('main') && document.querySelector('main').scrollTo(0,0); }
+  openRecipe(id) { if (id) this.setState({ screen: 'detail', detailId: id, detailServings: this.recipe(id).servings }); }
+  cook(name) { this.flash('Cooked ' + name + ' — pantry stock updated'); }
+  toggleHabit(h) { this.setState(s => ({ habits: { ...s.habits, [h]: !s.habits[h] } })); }
+  toggleGrocery(id) { this.setState(s => ({ checked: { ...s.checked, [id]: !s.checked[id] } })); }
+  rate(id, n) { this.ratings[id] = (this.ratings[id] === n ? 0 : n); this.forceUpdate(); }
+  swap(fromDay, fromSlot, toDay, toSlot) {
+    if (fromDay === toDay && fromSlot === toSlot) return;
+    this.setState(s => {
+      const days = s.days.map(d => ({ ...d }));
+      const a = days.find(d => d.dayNumber === fromDay);
+      const b = days.find(d => d.dayNumber === toDay);
+      const tmp = a[fromSlot]; a[fromSlot] = b[toSlot]; b[toSlot] = tmp;
+      return { days };
+    });
+  }
+
+  // ---- grocery add / edit modal ----
+  openAddGrocery() {
+    this.setState({ modal: { kind: 'grocery', id: null }, form: { name: '', store: 'Coles', qty: '', price: '' } });
+  }
+  openEditGrocery(it) {
+    this.setState({ modal: { kind: 'grocery', id: it.id }, form: { name: it.name, store: it.store, qty: it.qty || '', price: String(it.price) } });
+  }
+  setField(k, v) { this.setState(s => ({ form: { ...s.form, [k]: v } })); }
+  closeModal() { this.setState({ modal: null, form: null }); }
+  saveGrocery() {
+    const f = this.state.form;
+    const price = parseFloat(f.price);
+    if (!f.name.trim() || isNaN(price) || price < 0) { this.flash('Enter a name and a valid price'); return; }
+    const id = this.state.modal.id;
+    this.setState(s => {
+      let groceries;
+      if (id == null) {
+        groceries = [...s.groceries, { id: ++this._gid, store: f.store, name: f.name.trim(), qty: f.qty.trim() || null, price }];
+      } else {
+        groceries = s.groceries.map(g => g.id === id ? { ...g, store: f.store, name: f.name.trim(), qty: f.qty.trim() || null, price } : g);
+      }
+      return { groceries, modal: null, form: null };
+    });
+    this.flash(id == null ? 'Item added' : 'Item updated');
+  }
+  deleteGrocery(id) {
+    this.setState(s => {
+      const checked = { ...s.checked }; delete checked[id];
+      return { groceries: s.groceries.filter(g => g.id !== id), checked };
+    });
+  }
+
+  // ---- settings (dietary targets) ----
+  openSettings() {
+    const t = this.state.targets;
+    this.setState({ modal: { kind: 'settings' }, form: { calories: String(t.calories), protein: String(t.protein), fiber: String(t.fiber), carbs: String(t.carbs) } });
+  }
+  saveSettings() {
+    const f = this.state.form;
+    const num = (v, d) => { const n = parseInt(v, 10); return isNaN(n) || n < 0 ? d : n; };
+    const t = this.state.targets;
+    this.setState({ targets: { calories: num(f.calories, t.calories), protein: num(f.protein, t.protein), fiber: num(f.fiber, t.fiber), carbs: num(f.carbs, t.carbs) }, modal: null, form: null });
+    this.flash('Targets saved');
+  }
+
+  // ---- print grocery list ----
+  printGroceries() {
+    const esc = (s) => String(s).replace(/[&<>"]/g, c => ({ '&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;' }[c]));
+    const byStore = ['Coles', 'Woolworths'].map(store => {
+      const items = this.state.groceries.filter(g => g.store === store);
+      if (!items.length) return '';
+      const rows = items.map(it => `<tr><td class="c"></td><td>${esc(it.name)}${it.qty ? ` <span class="q">× ${esc(it.qty)}</span>` : ''}</td><td class="p">$${it.price.toFixed(2)}</td></tr>`).join('');
+      return `<h2>${esc(store)}</h2><table>${rows}</table>`;
+    }).join('');
+    const total = this.state.groceries.reduce((s, g) => s + g.price, 0);
+    const html = `<!doctype html><meta charset="utf-8"><title>Grocery List</title><style>*{font-family:'Hanken Grotesque',-apple-system,system-ui,sans-serif}body{margin:36px;color:#221F1A}h1{font-family:Newsreader,Georgia,serif;font-size:24px;margin:0 0 4px}.s{color:#8C8579;font-size:13px;margin:0 0 22px}h2{font-size:12px;text-transform:uppercase;letter-spacing:.08em;color:#2E6B4A;margin:20px 0 6px}table{width:100%;border-collapse:collapse}td{padding:7px 4px;border-bottom:1px solid #eee;font-size:14px}.c{width:18px}.c::before{content:'';display:inline-block;width:13px;height:13px;border:1.5px solid #aaa;border-radius:3px}.q{color:#8C8579;font-size:12px}.p{text-align:right;color:#666;white-space:nowrap}.t{margin-top:22px;text-align:right;font-weight:700;font-size:15px}</style><h1>Grocery list</h1><p class="s">Budget $${this.planBudget.toFixed(2)} · Estimated total $${total.toFixed(2)}</p>${byStore}<p class="t">Total: $${total.toFixed(2)} / $${this.planBudget.toFixed(2)}</p>`;
+    const w = window.open('', '_blank', 'width=640,height=800');
+    if (w) { w.document.write(html); w.document.close(); setTimeout(() => { try { w.focus(); w.print(); } catch (e) {} }, 350); }
+  }
+
+  // ---- export meals to .ics ----
+  exportICS() {
+    const start = new Date(2026, 5, 3); // Mon 3 Jun 2026
+    const pad = n => String(n).padStart(2, '0');
+    const d2 = d => `${d.getFullYear()}${pad(d.getMonth()+1)}${pad(d.getDate())}`;
+    const esc = s => String(s).replace(/[\\;,]/g, c => '\\' + c);
+    const lines = ['BEGIN:VCALENDAR','VERSION:2.0','PRODID:-//MealPrep//EN','CALSCALE:GREGORIAN'];
+    this.state.days.forEach(day => {
+      const dt = new Date(start); dt.setDate(start.getDate() + (day.dayNumber - 1));
+      [['Lunch', day.lunch], ['Dinner', day.dinner]].forEach(([slot, rid]) => {
+        const r = this.recipe(rid); if (!r) return;
+        lines.push('BEGIN:VEVENT', `UID:d${day.dayNumber}-${slot}@mealprep`, `DTSTART;VALUE=DATE:${d2(dt)}`, `SUMMARY:${esc(slot + ': ' + r.name)}`, 'END:VEVENT');
+      });
+    });
+    lines.push('END:VCALENDAR');
+    const blob = new Blob([lines.join('\r\n')], { type: 'text/calendar' });
+    const url = URL.createObjectURL(blob);
+    const a = document.createElement('a'); a.href = url; a.download = 'meal-plan.ics'; a.click();
+    URL.revokeObjectURL(url);
+    this.flash('Calendar exported (.ics)');
+  }
+
+  renderVals() {
+    const st = this.state;
+    const green = '#2E6B4A', terra = '#C5632F', muted = '#8C8579';
+    const tagStyle = (label) => {
+      const map = {
+        'high-protein': ['#E7EEF6','#3A6BA8'], 'high-fiber': ['#E6F0E6','#2E7D43'],
+        'quick': ['#F8EFD8','#A9821F'], 'budget': ['#F6E7DC','#B4582A'],
+      };
+      const c = map[label] || ['#F1EBDD', muted];
+      return `font-size:11px; font-weight:600; padding:3px 10px; border-radius:20px; background:${c[0]}; color:${c[1]}`;
+    };
+
+    // ---- shell ----
+    const isN = st.isNarrow;
+    const railWrapStyle = isN ? 'display:none'
+      : 'width:92px; flex-shrink:0; background:#FBF8F1; border-right:1px solid #E7E0D2; display:flex; flex-direction:column; align-items:center; padding:18px 0 16px';
+    const topbarStyle = isN
+      ? 'display:flex; align-items:center; justify-content:space-between; padding:12px 18px; background:#FBF8F1; border-bottom:1px solid #E7E0D2; flex-shrink:0'
+      : 'display:none';
+    const bottombarStyle = isN
+      ? 'display:grid; grid-template-columns:repeat(5,1fr); background:#FBF8F1; border-top:1px solid #E7E0D2; flex-shrink:0; padding:6px 4px 8px'
+      : 'display:none';
+    const mainStyle = 'flex:1; min-width:0; overflow-y:auto; overflow-x:hidden';
+
+    const railItem = (name) => {
+      const active = st.screen === name || (name === 'recipes' && st.screen === 'detail');
+      return `display:flex; flex-direction:column; align-items:center; justify-content:center; width:60px; height:58px; margin-bottom:6px; border:none; border-radius:15px; cursor:pointer; font-family:inherit; transition:all .15s; background:${active ? '#E8F0E8' : 'transparent'}; color:${active ? green : muted}`;
+    };
+    const barItem = (name) => {
+      const active = st.screen === name || (name === 'recipes' && st.screen === 'detail');
+      return `display:flex; flex-direction:column; align-items:center; justify-content:center; padding:6px 0; border:none; background:none; cursor:pointer; font-family:inherit; color:${active ? green : '#A39B89'}`;
+    };
+    const railStyles = {}, barStyles = {};
+    ['today','week','shop','recipes','insights'].forEach(n => { railStyles[n] = railItem(n); barStyles[n] = barItem(n); });
+
+    const screenStyle = (name) => (st.screen === name ? 'display:block' : 'display:none');
+
+    // ---- today ----
+    const tdn = this.todayDayNumber;
+    const todayPlan = st.days.find(d => d.dayNumber === tdn);
+    const lr = this.recipe(todayPlan.lunch), dr = this.recipe(todayPlan.dinner);
+    const mac = (r) => `${r.calories} kcal · ${r.protein}g protein · ${r.fiber}g fiber`;
+    const lunch = { name: lr.name, prep: lr.prep, macros: mac(lr), open: () => this.openRecipe(lr.id), cook: () => this.cook(lr.name) };
+    const dinner = { name: dr.name, prep: dr.prep, macros: mac(dr), open: () => this.openRecipe(dr.id), cook: () => this.cook(dr.name) };
+
+    const totCal = lr.calories + dr.calories, totP = lr.protein + dr.protein, totF = lr.fiber + dr.fiber, totC = lr.carbs + dr.carbs;
+    const tg = st.targets;
+    const pct = (v,t) => Math.min(100, Math.round((v/t)*100));
+    const calPct = pct(totCal, tg.calories);
+    const ringDeg = Math.round(calPct * 3.6);
+    const bar = (v,t) => {
+      const p = pct(v,t), met = v >= t;
+      return `height:6px; border-radius:6px; width:${p}%; background:${met ? '#7FBF8E' : '#C9E0CE'}`;
+    };
+    const lbl = (v,t,u) => `${v} / ${t}${u}`;
+    const rings = {
+      cal: { val: totCal.toLocaleString(), target: tg.calories.toLocaleString(),
+        style: `position:absolute; inset:0; border-radius:50%; background:conic-gradient(#9FE0AE 0 ${ringDeg}deg, rgba(255,255,255,.16) ${ringDeg}deg 360deg)` },
+      protein: { label: lbl(totP, tg.protein, 'g'), bar: bar(totP, tg.protein) },
+      fiber: { label: lbl(totF, tg.fiber, 'g'), bar: bar(totF, tg.fiber) },
+      carbs: { label: lbl(totC, tg.carbs, 'g'), bar: bar(totC, tg.carbs) },
+    };
+
+    const heroGridStyle = isN
+      ? 'display:grid; grid-template-columns:1fr; gap:18px'
+      : 'display:grid; grid-template-columns:1.15fr .85fr; gap:18px; align-items:start';
+
+    const HABITS = ['💧 Water 2.5L', '🥣 Oats + banana', '🥩 Protein each meal'];
+    const habits = HABITS.map(h => {
+      const done = !!st.habits[h];
+      return {
+        label: h, done,
+        toggle: () => this.toggleHabit(h),
+        style: `display:flex; align-items:center; gap:6px; font-size:12px; font-weight:600; padding:7px 12px; border-radius:20px; cursor:pointer; font-family:inherit; transition:all .15s; ${done ? 'background:#7FBF8E; color:#143C22; border:1px solid #7FBF8E' : 'background:rgba(255,255,255,.08); color:#CBDDC9; border:1px solid rgba(255,255,255,.18)'}`,
+      };
+    });
+
+    const upcoming = [tdn+1, tdn+2, tdn+3].filter(n => n <= this.planWeeks*7).map(n => {
+      const dp = st.days.find(d => d.dayNumber === n);
+      const ul = this.recipe(dp.lunch), ud = this.recipe(dp.dinner);
+      return { dom: this.DOM[n-1], dow: this.DOW[(n-1)%7].slice(0,3), lunch: ul.name, dinner: ud.name, kcal: (ul.calories+ud.calories).toLocaleString() };
+    });
+
+    const todayKicker = 'Week 1 · plan starts Mon 3 Jun';
+    const todayHeadline = this.DOW[(tdn-1)%7];
+    const todaySub = `${this.DOM[tdn-1]} June · ${lr.name} for lunch, ${dr.name} for dinner`;
+
+    // ---- week ----
+    const wk = st.week;
+    const weekDaysRaw = st.days.filter(d => d.dayNumber > (wk-1)*7 && d.dayNumber <= wk*7);
+    const weekDays = weekDaysRaw.map(d => {
+      const lrr = this.recipe(d.lunch), drr = this.recipe(d.dinner);
+      const isToday = d.dayNumber === tdn;
+      const kcal = lrr.calories + drr.calories;
+      return {
+        name: this.DOW[(d.dayNumber-1)%7], isToday,
+        rowStyle: `display:grid; grid-template-columns:120px 1fr 1fr 78px; align-items:center; padding:14px 20px; border-top:1px solid #F1EBDD; ${isToday ? 'background:#F3F7F1; box-shadow:inset 3px 0 0 #2E6B4A' : ''}`,
+        dayNameStyle: `font-size:13.5px; font-weight:600; color:${isToday ? green : '#33302A'}`,
+        lunch: lrr.name, dinner: drr.name,
+        kcal: kcal.toLocaleString(),
+        kcalStyle: `text-align:right; font-size:12.5px; font-weight:600; font-variant-numeric:tabular-nums; color:${isToday ? green : muted}`,
+        openLunch: () => this.openRecipe(d.lunch), openDinner: () => this.openRecipe(d.dinner),
+        cookLunch: () => this.cook(lrr.name), cookDinner: () => this.cook(drr.name),
+        lunchDragStart: () => { this._drag = { day: d.dayNumber, slot: 'lunch' }; },
+        dinnerDragStart: () => { this._drag = { day: d.dayNumber, slot: 'dinner' }; },
+        lunchDrop: () => { if (this._drag) this.swap(this._drag.day, this._drag.slot, d.dayNumber, 'lunch'); this._drag = null; },
+        dinnerDrop: () => { if (this._drag) this.swap(this._drag.day, this._drag.slot, d.dayNumber, 'dinner'); this._drag = null; },
+      };
+    });
+    const onDragOver = (e) => e.preventDefault();
+
+    const avg = (key) => Math.round(weekDaysRaw.reduce((s,d) => s + this.recipe(d.lunch)[key] + this.recipe(d.dinner)[key], 0) / weekDaysRaw.length);
+    const macroDefs = [['calories','Calories','kcal'],['protein','Protein','g'],['fiber','Fiber','g'],['carbs','Carbs','g']];
+    const weekNutrition = macroDefs.map(([key,label,unit]) => {
+      const a = avg(key), t = tg[key], p = Math.min(100, Math.round((a/t)*100)), met = a >= t;
+      return {
+        label, avg: a.toLocaleString(), target: t.toLocaleString(), unit,
+        valStyle: `font-family:'Newsreader',serif; font-size:24px; font-weight:600; color:${met ? green : '#221F1A'}`,
+        barStyle: `height:6px; border-radius:6px; width:${p}%; background:${met ? '#7FBF8E' : '#2E6B4A'}`,
+      };
+    });
+    const navBtn = (disabled) => `width:30px; height:30px; display:flex; align-items:center; justify-content:center; border:none; background:none; border-radius:9px; cursor:pointer; color:${disabled ? '#D6CDBA' : '#4A453B'}`;
+
+    // ---- shop ----
+    const groceries = st.groceries.map(g => ({ ...g, checked: !!st.checked[g.id] }));
+    const storeMeta = {
+      Coles: { dot:'#C53A2B', name:'#C53A2B', headerBg:'#FBEDEB', badgeBg:'#F7D9D5', badgeC:'#A9352A' },
+      Woolworths: { dot:'#2E7D32', name:'#2E7D32', headerBg:'#EBF5EC', badgeBg:'#D6ECD8', badgeC:'#256B2A' },
+    };
+    const storeGroups = ['Coles','Woolworths'].map(store => {
+      const items = groceries.filter(g => g.store === store);
+      const m = storeMeta[store];
+      const total = items.reduce((s,g) => s + g.price, 0);
+      const checked = items.filter(g => g.checked).length;
+      return {
+        store, dot: m.dot, count: items.length, checked, total: total.toFixed(2),
+        headerStyle: `display:flex; align-items:center; justify-content:space-between; padding:13px 18px; background:${m.headerBg}`,
+        nameStyle: `font-size:14px; font-weight:700; color:${m.name}`,
+        badgeStyle: `font-size:11px; font-weight:700; padding:2px 9px; border-radius:20px; background:${m.badgeBg}; color:${m.badgeC}`,
+        totalStyle: `font-size:13.5px; font-weight:700; font-variant-numeric:tabular-nums; color:${m.name}`,
+        items: items.map(it => ({
+          name: it.name, qty: it.qty, qtyShow: !!it.qty, price: it.price.toFixed(2), checked: it.checked,
+          toggle: () => this.toggleGrocery(it.id),
+          edit: () => this.openEditGrocery(it),
+          del: () => this.deleteGrocery(it.id),
+          boxStyle: `width:19px; height:19px; flex-shrink:0; border-radius:6px; display:flex; align-items:center; justify-content:center; cursor:pointer; transition:all .15s; ${it.checked ? 'background:#2E6B4A; border:1.5px solid #2E6B4A' : 'background:#fff; border:1.5px solid #D6CDBA'}`,
+          nameStyle: `flex:1; min-width:0; font-size:14px; ${it.checked ? 'text-decoration:line-through; color:#B6AE9C' : 'color:#33302A'}`,
+        })),
+      };
+    });
+    const spend = groceries.reduce((s,g) => s + g.price, 0);
+    const itemTotal = groceries.length;
+    const inputStyle = 'width:100%; font-size:13.5px; font-family:inherit; color:#221F1A; background:#FBF8F1; border:1px solid #E2DAC9; border-radius:10px; padding:9px 12px; outline:none';
+    const labelStyle = 'font-size:11px; font-weight:700; letter-spacing:.06em; text-transform:uppercase; color:#8C8579; margin-bottom:6px; display:block';
+    const md = st.modal, f = st.form || {};
+    const modal = !md ? null : {
+      kind: md.kind,
+      isGrocery: md.kind === 'grocery',
+      isSettings: md.kind === 'settings',
+      title: md.kind === 'settings' ? 'Dietary targets' : (md.id == null ? 'Add item' : 'Edit item'),
+      inputStyle, labelStyle,
+      f,
+      onName: (e) => this.setField('name', e.target.value),
+      onQty: (e) => this.setField('qty', e.target.value),
+      onPrice: (e) => this.setField('price', e.target.value),
+      onStoreColes: () => this.setField('store', 'Coles'),
+      onStoreWoolies: () => this.setField('store', 'Woolworths'),
+      storeColesStyle: `flex:1; padding:9px; border-radius:10px; font-size:13px; font-weight:600; cursor:pointer; font-family:inherit; ${f.store==='Coles' ? 'background:#FBEDEB; border:1.5px solid #C53A2B; color:#C53A2B' : 'background:#FBF8F1; border:1.5px solid #E2DAC9; color:#8C8579'}`,
+      storeWooliesStyle: `flex:1; padding:9px; border-radius:10px; font-size:13px; font-weight:600; cursor:pointer; font-family:inherit; ${f.store==='Woolworths' ? 'background:#EBF5EC; border:1.5px solid #2E7D32; color:#2E7D32' : 'background:#FBF8F1; border:1.5px solid #E2DAC9; color:#8C8579'}`,
+      onCal: (e) => this.setField('calories', e.target.value),
+      onProtein: (e) => this.setField('protein', e.target.value),
+      onFiber: (e) => this.setField('fiber', e.target.value),
+      onCarbs: (e) => this.setField('carbs', e.target.value),
+      save: () => md.kind === 'settings' ? this.saveSettings() : this.saveGrocery(),
+      saveLabel: md.kind === 'settings' ? 'Save targets' : (md.id == null ? 'Add to list' : 'Save changes'),
+      close: () => this.closeModal(),
+    };
+    const checkedTotal = groceries.filter(g => g.checked).length;
+    const budgetPct = Math.min(100, Math.round((spend/this.planBudget)*100));
+    const allChecked = checkedTotal === itemTotal;
+    const budgetBarStyle = `height:8px; border-radius:8px; width:${budgetPct}%; background:linear-gradient(90deg,#7FBF8E,#9FE0AE)`;
+
+    // ---- recipes grid ----
+    const recipeCards = this.recipes.map(r => ({
+      id: r.id, name: r.name, kcal: r.calories, protein: r.protein, prep: r.prep,
+      rating: this.ratings[r.id] || '–', imgId: 'mp-rec-' + r.id,
+      open: () => this.openRecipe(r.id),
+      tags: r.tags.map(t => ({ label: t, style: tagStyle(t) })),
+    }));
+    const recipeGridStyle = `display:grid; grid-template-columns:repeat(${isN ? 1 : 'auto-fill'}, minmax(${isN ? '100%' : '230px'}, 1fr)); gap:16px; margin-top:22px`;
+
+    // ---- detail ----
+    const dR = this.recipe(st.detailId);
+    const factor = st.detailServings / (dR.servings || 1);
+    const fmtQ = (n) => Number((n * factor).toFixed(2)).toString();
+    const curRating = this.ratings[dR.id] || 0;
+    const detail = {
+      name: dR.name, imgId: 'mp-rec-' + dR.id,
+      protein: dR.protein, fiber: dR.fiber, carbs: dR.carbs, calories: dR.calories, prep: dR.prep,
+      notes: dR.notes, servings: st.detailServings,
+      stars: [1,2,3,4,5].map(n => ({
+        fill: curRating >= n ? '#E0A52E' : 'none', stroke: curRating >= n ? '#E0A52E' : '#CFC6B2',
+        rate: () => this.rate(dR.id, n),
+      })),
+      tags: dR.tags.map(t => ({ label: t, style: tagStyle(t) })),
+      ingredients: dR.ingredients.map(([name,q,unit]) => ({ name, qty: fmtQ(q), unit })),
+      steps: dR.steps.map((text,i) => ({ n: i+1, text })),
+      inc: () => this.setState(s => ({ detailServings: s.detailServings + 1 })),
+      dec: () => this.setState(s => ({ detailServings: Math.max(1, s.detailServings - 1) })),
+    };
+
+    return {
+      railWrapStyle, topbarStyle, bottombarStyle, mainStyle, railStyles, barStyles,
+      go: { today: () => this.go('today'), week: () => this.go('week'), shop: () => this.go('shop'), recipes: () => this.go('recipes'), insights: () => this.go('insights') },
+      screenToday: screenStyle('today'), screenWeek: screenStyle('week'), screenShop: screenStyle('shop'),
+      screenRecipes: screenStyle('recipes'), screenDetail: screenStyle('detail'), screenInsights: screenStyle('insights'),
+      todayKicker, todayHeadline, todaySub, lunch, dinner, rings, habits, upcoming, heroGridStyle,
+      week: wk, planWeeks: this.planWeeks, planBudget: this.planBudget,
+      weekStartSub: 'Starts Mon 3 Jun · 7 days',
+      prevWeek: () => this.setState(s => ({ week: Math.max(1, s.week-1) })),
+      nextWeek: () => this.setState(s => ({ week: Math.min(this.planWeeks, s.week+1) })),
+      prevWeekStyle: navBtn(wk === 1), nextWeekStyle: navBtn(wk === this.planWeeks),
+      weekDays, onDragOver, weekNutrition,
+      storeGroups, spendText: spend.toFixed(2), itemTotal, checkedTotal, budgetBarStyle,
+      checkAll: () => this.setState(s => {
+        const nc = {}; if (!allChecked) s.groceries.forEach(g => nc[g.id] = true);
+        return { checked: nc };
+      }),
+      checkAllLabel: allChecked ? 'Uncheck all' : 'Check all',
+      addItem: () => this.openAddGrocery(),
+      printGroceries: () => this.printGroceries(),
+      exportICS: () => this.exportICS(),
+      openSettings: () => this.openSettings(),
+      recipeCards, recipeGridStyle, detail,
+      modal, modalOpen: !!modal,
+      toast: st.toast, toastShow: !!st.toast,
+    };
+  }
+}
+</script>
+</body>
+</html>
